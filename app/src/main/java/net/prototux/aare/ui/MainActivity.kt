@@ -1293,6 +1293,17 @@ private fun AppsCard(settings: Settings) {
     var phoneScreen by remember { mutableStateOf(settings.phoneScreen) }
     var browser by remember { mutableStateOf(settings.browser) }
     var browserUrl by remember { mutableStateOf(settings.browserUrl) }
+    var videos by remember { mutableStateOf(settings.videos) }
+    var videosAllowed by remember { mutableStateOf(net.prototux.aare.player.LocalVideos.granted(ctx)) }
+    val videoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        videosAllowed = ok
+        // Refused for good (no rationale left after a refusal): Android won't ask again, so open
+        // AARE's settings to allow it there.
+        val activity = ctx as? android.app.Activity
+        if (!ok && activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, net.prototux.aare.player.LocalVideos.permission)) {
+            ctx.startSafely(appDetails(ctx))
+        }
+    }
     // Same rules as the car's launcher (CarRuntime.applyApps): an app with a car app shows once, as that.
     // The launched phone apps are picked further down the page: loaded again when that changes.
     var picks by remember { mutableIntStateOf(0) }
@@ -1364,9 +1375,15 @@ private fun AppsCard(settings: Settings) {
                 Text(stringResource(R.string.browser_hint_parked), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }
+            AppRow(null, stringResource(R.string.videos_app_label), stringResource(R.string.videos_app_row_subtitle), videos) { videos = it; settings.videos = it }
+            if (videos) {
+                Check(stringResource(R.string.videos_check_permission_title), stringResource(R.string.videos_check_permission_subtitle), videosAllowed) {
+                    videoPermission.launch(net.prototux.aare.player.LocalVideos.permission)
+                }
+            }
         }
-        if (l != null) AppOrder(settings, l, hidden, phoneScreen, browser)
-        if (l != null) RailAppsSection(settings, l, hidden, phoneScreen, browser)
+        if (l != null) AppOrder(settings, l, hidden, phoneScreen, browser, videos)
+        if (l != null) RailAppsSection(settings, l, hidden, phoneScreen, browser, videos)
         StandaloneAppsSection(settings, ctx)
         val unsupported by produceState(emptyList<UnsupportedCarApp>(), l) {
             if (l != null) value = withContext(Dispatchers.IO) { AndroidAutoApps.unsupported(ctx, l.carApps.map { it.packageName }) }
@@ -1386,7 +1403,7 @@ private fun AppsCard(settings: Settings) {
  * built-in apps' ids): shared by the launcher's own order ([AppOrder]) and the rail's ([RailAppsSection]).
  */
 @Composable
-private fun launcherCandidates(l: LauncherLists, hidden: Set<String>, phoneScreen: Boolean, browser: Boolean): List<Triple<String, String, android.graphics.Bitmap?>> {
+private fun launcherCandidates(l: LauncherLists, hidden: Set<String>, phoneScreen: Boolean, browser: Boolean, videos: Boolean): List<Triple<String, String, android.graphics.Bitmap?>> {
     val ctx = LocalContext.current
     val homeApp = remember { HomeStore(ctx).load().hasContent }
     return buildList {
@@ -1401,14 +1418,15 @@ private fun launcherCandidates(l: LauncherLists, hidden: Set<String>, phoneScree
         if (CarRuntime.NOTIFICATIONS_ID !in hidden) Triple(CarRuntime.NOTIFICATIONS_ID, stringResource(R.string.setup_app_entry_notifications), null) else null,
         if (phoneScreen) Triple(CarRuntime.PHONE_SCREEN_ID, stringResource(R.string.phone_section_title), null) else null,
         if (browser) Triple(CarRuntime.BROWSER_ID, stringResource(R.string.browser_app_label), null) else null,
+        if (videos) Triple(CarRuntime.VIDEOS_ID, stringResource(R.string.videos_app_label), null) else null,
         if (homeApp) Triple(CarRuntime.HOME_ID, stringResource(R.string.home_app_label), null) else null,
     )
 }
 
 /** The order of the car's app list: the visible apps, sorted by dragging. */
 @Composable
-private fun AppOrder(settings: Settings, l: LauncherLists, hidden: Set<String>, phoneScreen: Boolean, browser: Boolean) {
-    val all = launcherCandidates(l, hidden, phoneScreen, browser)
+private fun AppOrder(settings: Settings, l: LauncherLists, hidden: Set<String>, phoneScreen: Boolean, browser: Boolean, videos: Boolean) {
+    val all = launcherCandidates(l, hidden, phoneScreen, browser, videos)
     var order by remember { mutableStateOf(settings.appOrder) }
     val index = order.withIndex().associate { (i, k) -> k to i }
     val sorted = all.sortedWith(compareBy({ index[it.first] ?: Int.MAX_VALUE }, { it.second.lowercase() }))
@@ -1435,8 +1453,8 @@ private fun AppOrder(settings: Settings, l: LauncherLists, hidden: Set<String>, 
  * (the default): the rail keeps its built-in set (today's behaviour) — see CarShell.RailContent.
  */
 @Composable
-private fun RailAppsSection(settings: Settings, l: LauncherLists, hidden: Set<String>, phoneScreen: Boolean, browser: Boolean) {
-    val candidates = launcherCandidates(l, hidden, phoneScreen, browser)
+private fun RailAppsSection(settings: Settings, l: LauncherLists, hidden: Set<String>, phoneScreen: Boolean, browser: Boolean, videos: Boolean) {
+    val candidates = launcherCandidates(l, hidden, phoneScreen, browser, videos)
     var compact by remember { mutableStateOf(settings.compactRail) }
     var spacing by remember { mutableStateOf(settings.railSpacing) }
     var chosen by remember { mutableStateOf(settings.railApps) }
