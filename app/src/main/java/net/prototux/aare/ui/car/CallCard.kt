@@ -64,7 +64,7 @@ internal fun CallOverlay(state: CarUiState, actions: CarActions, modifier: Modif
 @Composable
 private fun Ringing(call: CarCall, actions: CarActions, modifier: Modifier) {
     Row(
-        modifier.padding(16.dp).widthIn(max = 760.dp).clip(MaterialTheme.shapes.extraLarge)
+        modifier.rotaryArea().padding(16.dp).widthIn(max = 760.dp).clip(MaterialTheme.shapes.extraLarge)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -105,6 +105,7 @@ private fun InCall(call: CarCall, state: CarUiState, actions: CarActions, modifi
             Modifier.align(Alignment.TopCenter)
                 .offset { clamp(offset).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
                 .onSizeChanged { barSize = it }
+                .rotaryArea(floating = true)
                 // Drag only repositions the strip on screen, a touch convenience with no knob
                 // equivalent (see the allowlist in CarScreenReachabilityCheckTest); the call itself
                 // stays fully usable from its default spot, and the strip's own tap and hang-up
