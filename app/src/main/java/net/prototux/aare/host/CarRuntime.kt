@@ -1060,6 +1060,25 @@ class CarRuntime(
      */
     private val screenBacks = HashMap<String, () -> Boolean>()
 
+    /**
+     * A full-screen view over everything (the video player): its Back comes before any app's,
+     * split or not. Main thread.
+     */
+    var screenBack: (() -> Boolean)? = null
+
+    /**
+     * Set by a screen that drives the car's keys itself (the video player): it gets the car's keys
+     * (not Home or Back) and knob turns first, on the main thread.
+     */
+    var screenInput: CarScreenInput? = null
+
+    interface CarScreenInput {
+        /** A car key went down or up; true if handled (the car screen's focus doesn't see it). */
+        fun onKey(code: Int, down: Boolean, longPress: Boolean): Boolean
+        /** The knob turned [delta] detents (positive: clockwise); true if handled. */
+        fun onRotary(delta: Int): Boolean
+    }
+
     fun registerScreenBack(appId: String, handler: () -> Boolean) { screenBacks[appId] = handler }
 
     fun unregisterScreenBack(appId: String, handler: () -> Boolean) {
@@ -1081,6 +1100,7 @@ class CarRuntime(
 
     /** Back key from the car: applies to the focused pane while split, the one app otherwise. */
     fun back() {
+        if (screenBack?.invoke() == true) return
         if (ui.assistantStandalonePkg != null) { ui.assistantStandalonePkg = null; return }
         if (ui.assistantAppId != null) { stopAssistant(); return }
         val secondaryId = ui.secondaryAppId
