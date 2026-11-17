@@ -1057,7 +1057,7 @@ class CarSession(
                     mediaChannel = channel
                     CarPlayerAudio.mediaFormat = PcmFormat(config.samplingRate, config.numberOfChannels)
                     CarPlayerAudio.listener = playerAudioListener
-                    if (CarPlayerAudio.active) { startPlayerAudio(channel); return@post }
+                    if (CarPlayerAudio.wantsChannel) { startPlayerAudio(channel); return@post }
                 }
                 if (!settings.carAudio) return@post
                 startAudio(channel)
@@ -1147,14 +1147,22 @@ class CarSession(
     /** True while [audioOuts] holds the video player's own stream on the media channel (main thread). */
     private var playerHasMedia = false
 
-    /** AARE's video player opened or closed: its sound takes the media channel, or the capture comes back. */
+    /** AARE's video player started or stopped playing: its sound takes the media channel, or the capture comes back. */
     private val playerAudioListener: () -> Unit = {
         main.post {
             val ch = mediaChannel
             if (!closed && ch != null) {
-                audioOuts.remove(AudioStreamType.AUDIO_STREAM_MEDIA)?.stop()
-                playerHasMedia = false
-                if (CarPlayerAudio.active) startPlayerAudio(ch) else if (settings.carAudio) startAudio(ch)
+                // Only switch when the owner changes: a repeat call mustn't restart the stream.
+                if (CarPlayerAudio.wantsChannel) {
+                    if (!playerHasMedia) startPlayerAudio(ch)
+                } else if (playerHasMedia) {
+                    audioOuts.remove(AudioStreamType.AUDIO_STREAM_MEDIA)?.stop()
+                    playerHasMedia = false
+                    if (settings.carAudio) {
+                        DiagLog.add("car video: ${if (CarPlayerAudio.active) "not playing" else "closed"}, the capture has the media channel")
+                        startAudio(ch)
+                    }
+                }
             }
         }
     }
