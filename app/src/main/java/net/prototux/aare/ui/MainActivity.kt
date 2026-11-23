@@ -1402,9 +1402,13 @@ private fun AppsCard(settings: Settings) {
 /** Signing in to a Jellyfin server for the car's Videos app. The password is sent once and not kept. */
 @Composable
 private fun JellyfinSettings(settings: Settings) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var account by remember { mutableStateOf(net.prototux.aare.player.JellyfinAccount.load(settings)) }
-    var server by remember { mutableStateOf(settings.jellyfinServer ?: "") }
+    var server by remember {
+        mutableStateOf(settings.jellyfinServer?.ifBlank { null } ?: net.prototux.aare.player.JellyfinClient.DEFAULT_SERVER)
+    }
+    var allowLanHttp by remember { mutableStateOf(settings.jellyfinAllowLanHttp) }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1419,6 +1423,17 @@ private fun JellyfinSettings(settings: Settings) {
                 DiagLog.add("jellyfin: signed out")
                 account = null
             }) { Text(stringResource(R.string.jellyfin_sign_out)) }
+            if (a.server.startsWith("http://", ignoreCase = true)) {
+                Toggle(
+                    stringResource(R.string.jellyfin_http_lan_title),
+                    stringResource(R.string.jellyfin_http_lan_subtitle),
+                    allowLanHttp,
+                ) {
+                    allowLanHttp = it
+                    settings.jellyfinAllowLanHttp = it
+                    account = net.prototux.aare.player.JellyfinAccount.load(settings)
+                }
+            }
             var maxKbps by remember { mutableIntStateOf(settings.jellyfinMaxKbps) }
             Choices(stringResource(R.string.jellyfin_quality_title), listOf(0, 8_000, 4_000, 2_000).map {
                 "$it" to if (it == 0) stringResource(R.string.jellyfin_quality_original) else "${it / 1000} Mbps"
@@ -1430,9 +1445,15 @@ private fun JellyfinSettings(settings: Settings) {
         OutlinedTextField(value = server, onValueChange = { server = it }, label = { Text(stringResource(R.string.jellyfin_server_label)) },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri))
-        if (server.trim().startsWith("http://") || (server.isNotBlank() && "://" !in server)) {
-            Text(stringResource(R.string.jellyfin_cleartext_warning), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        val refusal = net.prototux.aare.player.JellyfinClient.plainHttpRefusal(server, allowLanHttp)
+        if (refusal != null) {
+            Text(refusal.userMessage(ctx), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
+        Toggle(
+            stringResource(R.string.jellyfin_http_lan_title),
+            stringResource(R.string.jellyfin_http_lan_subtitle),
+            allowLanHttp,
+        ) { allowLanHttp = it; settings.jellyfinAllowLanHttp = it }
         OutlinedTextField(value = user, onValueChange = { user = it }, label = { Text(stringResource(R.string.jellyfin_user_label)) },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(stringResource(R.string.jellyfin_password_label)) },
@@ -1440,12 +1461,13 @@ private fun JellyfinSettings(settings: Settings) {
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password))
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        androidx.compose.material3.Button(enabled = !busy && server.isNotBlank() && user.isNotBlank(), onClick = {
+        val serverOk = net.prototux.aare.player.JellyfinClient.hasValidServer(server) && refusal == null
+        androidx.compose.material3.Button(enabled = !busy && serverOk && user.isNotBlank(), onClick = {
             busy = true; error = null
-            val s = server; val u = user; val p = password
+            val s = server; val u = user; val p = password; val lan = allowLanHttp
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    runCatching { net.prototux.aare.player.JellyfinClient.signIn(s, u, p, settings.instanceId) }
+                    runCatching { net.prototux.aare.player.JellyfinClient.signIn(s, u, p, settings.instanceId, lan) }
                 }
                 busy = false
                 result.onSuccess {
@@ -1455,7 +1477,7 @@ private fun JellyfinSettings(settings: Settings) {
                     account = it
                 }.onFailure {
                     // The message never holds the password or the token (JellyfinClient).
-                    error = it.message ?: it.javaClass.simpleName
+                    error = (it as? net.prototux.aare.player.PlainHttpRefused)?.userMessage(ctx) ?: it.message ?: it.javaClass.simpleName
                     DiagLog.add("jellyfin: sign-in failed: $error")
                 }
             }

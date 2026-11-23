@@ -425,6 +425,10 @@ class Settings(context: Context) {
     var jellyfinServer: String?
         get() = prefs.getString("jellyfin_server", null)
         set(v) = prefs.edit { if (v == null) remove("jellyfin_server") else putString("jellyfin_server", v) }
+    /** Allow plain http:// for the Jellyfin server on the home network only. Off by default. */
+    var jellyfinAllowLanHttp: Boolean
+        get() = prefs.getBoolean("jellyfin_allow_lan_http", false)
+        set(v) = prefs.edit { putBoolean("jellyfin_allow_lan_http", v) }
     var jellyfinUserId: String?
         get() = prefs.getString("jellyfin_user_id", null)
         set(v) = prefs.edit { if (v == null) remove("jellyfin_user_id") else putString("jellyfin_user_id", v) }

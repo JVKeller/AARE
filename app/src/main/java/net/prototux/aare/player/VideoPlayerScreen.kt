@@ -170,7 +170,15 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
         if (id != null && account != null) {
             val client = JellyfinClient(account)
             headers = client.playbackHeaders()
-            withContext(Dispatchers.IO) { runCatching { client.stream(id, settings.jellyfinMaxKbps, java.util.Locale.getDefault().isO3Language) } }
+            val streamResult = withContext(Dispatchers.IO) {
+                runCatching { client.stream(id, settings.jellyfinMaxKbps, java.util.Locale.getDefault().isO3Language) }
+            }
+            val refusal = streamResult.exceptionOrNull() as? PlainHttpRefused
+            if (refusal != null) {
+                error = refusal.userMessage(context)
+                return@LaunchedEffect
+            }
+            streamResult
                 .onSuccess { s ->
                     url = s.url
                     hls = s.playSessionId != null
@@ -178,13 +186,21 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
                     s.playSessionId?.let { session -> encodings[player] = { runCatching { client.stopEncoding(session) } } }
                 }
                 .onFailure { DiagLog.add("car video: Jellyfin didn't say how to play it (${it.message}), playing the file as it is") }
+            val urlCheck = withContext(Dispatchers.IO) {
+                runCatching { HomeNetwork.requireHomeAddress(java.net.URL(url), account.allowLanHttp) }
+            }
+            val urlRefusal = urlCheck.exceptionOrNull() as? PlainHttpRefused
+            if (urlRefusal != null) {
+                error = urlRefusal.userMessage(context)
+                return@LaunchedEffect
+            }
         }
         val media = MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).build())
         if (hls) media.setMimeType(MimeTypes.APPLICATION_M3U8)
         val h = headers
         if (h != null) {
             // Jellyfin: every request (playlists, segments, the file) carries the sign-in.
-            val http = DefaultHttpDataSource.Factory().setDefaultRequestProperties(h).setAllowCrossProtocolRedirects(true)
+            val http = DefaultHttpDataSource.Factory().setDefaultRequestProperties(h)
             player.setMediaSource(DefaultMediaSourceFactory(http).createMediaSource(media.build()))
         } else player.setMediaItem(media.build())
         val resume = VideosMemory.resumeAt(item.uri)

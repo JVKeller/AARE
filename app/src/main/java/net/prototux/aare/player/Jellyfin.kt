@@ -6,22 +6,35 @@ import android.os.Build
 import android.util.LruCache
 import net.prototux.aare.BuildConfig
 import net.prototux.aare.Settings
+import net.prototux.aare.home.HomeHttp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
 
 /** A signed-in Jellyfin account (kept in the app's private settings; the password never is). */
-data class JellyfinAccount(val server: String, val userId: String, val userName: String, val token: String, val deviceId: String) {
+data class JellyfinAccount(
+    val server: String,
+    val userId: String,
+    val userName: String,
+    val token: String,
+    val deviceId: String,
+    val allowLanHttp: Boolean = false,
+) {
     /** The server for display, without its scheme. */
     val serverLabel: String get() = server.substringAfter("://")
 
     fun save(settings: Settings) {
-        settings.jellyfinServer = server; settings.jellyfinUserId = userId; settings.jellyfinUserName = userName; settings.jellyfinToken = token
+        settings.jellyfinServer = server
+        settings.jellyfinAllowLanHttp = allowLanHttp
+        settings.jellyfinUserId = userId
+        settings.jellyfinUserName = userName
+        settings.jellyfinToken = token
     }
 
     companion object {
@@ -29,7 +42,7 @@ data class JellyfinAccount(val server: String, val userId: String, val userName:
             val server = settings.jellyfinServer ?: return null
             val token = settings.jellyfinToken ?: return null
             val user = settings.jellyfinUserId ?: return null
-            return JellyfinAccount(server, user, settings.jellyfinUserName ?: "", token, settings.instanceId)
+            return JellyfinAccount(server, user, settings.jellyfinUserName ?: "", token, settings.instanceId, settings.jellyfinAllowLanHttp)
         }
 
         fun clear(settings: Settings) {
@@ -58,7 +71,21 @@ data class JellyfinItem(
 data class JellyfinStream(val url: String, val playSessionId: String?, val note: String)
 
 /** What a Jellyfin request failed with, in words for the car screen or the phone. */
-class JellyfinException(message: String, val code: Int = 0) : IOException(message)
+open class JellyfinException(message: String, val code: Int = 0) : IOException(message)
+
+/**
+ * Plain http:// refused: to an address outside the home network ([outsideHome]), or to one on
+ * it while "Allow plain http on my home network" is off.
+ */
+class PlainHttpRefused(val outsideHome: Boolean) : JellyfinException(
+    if (outsideHome) "Plain http:// only works on your home network: use https://"
+    else "Plain http:// is off: turn on \"Allow plain http on my home network\"",
+) {
+    fun userMessage(context: android.content.Context): String = context.getString(
+        if (outsideHome) net.prototux.aare.R.string.jellyfin_error_http_outside_home
+        else net.prototux.aare.R.string.jellyfin_error_http_lan_off,
+    )
+}
 
 /** The HTTP the client needs, replaceable in tests. */
 fun interface JellyfinHttp {
@@ -66,26 +93,54 @@ fun interface JellyfinHttp {
     fun request(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, ByteArray>
 }
 
-/** Plain HttpURLConnection, with timeouts that suit a car (a slow server shouldn't hang a screen). */
-object UrlJellyfinHttp : JellyfinHttp {
+/**
+ * Plain HttpURLConnection, with timeouts that suit a car (a slow server shouldn't hang a screen).
+ * Enforces [HomeNetwork.requireHomeAddress] before connecting, and follows redirects only on the
+ * same host and never from https down to http.
+ */
+class UrlJellyfinHttp(
+    private val allowLanHttp: Boolean = false,
+    private val lookup: (String) -> Array<InetAddress> = InetAddress::getAllByName,
+) : JellyfinHttp {
     override fun request(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, ByteArray> {
-        val c = URL(url).openConnection() as HttpURLConnection
-        try {
-            c.requestMethod = method
-            c.connectTimeout = 8_000
-            c.readTimeout = 15_000
-            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
-            if (body != null) {
-                c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(body.toByteArray()) }
+        var current = URL(url)
+        var m = method
+        var b = body
+        for (hop in 0..MAX_REDIRECTS) {
+            HomeNetwork.requireHomeAddress(current, allowLanHttp, lookup)
+            val c = current.openConnection() as HttpURLConnection
+            try {
+                c.instanceFollowRedirects = false
+                c.requestMethod = m
+                c.connectTimeout = 8_000
+                c.readTimeout = 15_000
+                headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+                val payload = b
+                if (payload != null) {
+                    c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/json")
+                    c.outputStream.use { it.write(payload.toByteArray()) }
+                }
+                val code = c.responseCode
+                if (code in 300..399 && code != 304) {
+                    val loc = c.getHeaderField("Location") ?: return code to ByteArray(0)
+                    val next = runCatching { URL(current, loc) }.getOrNull()
+                    if (next == null || !HomeHttp.redirectAllowed(current, next)) throw IOException("redirect to another host or http refused")
+                    if (code != 307 && code != 308) { m = "GET"; b = null }
+                    current = next
+                    continue
+                }
+                val bytes = (if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
+                return code to bytes
+            } finally {
+                c.disconnect()
             }
-            val code = c.responseCode
-            val bytes = (if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
-            return code to bytes
-        } finally {
-            c.disconnect()
         }
+        throw IOException("too many redirects")
+    }
+
+    companion object {
+        private const val MAX_REDIRECTS = 3
     }
 }
 
@@ -94,7 +149,7 @@ object UrlJellyfinHttp : JellyfinHttp {
  * a video's direct stream, and pictures. Errors become [JellyfinException]s whose messages never
  * contain the password or the access token.
  */
-class JellyfinClient(private val account: JellyfinAccount, private val http: JellyfinHttp = UrlJellyfinHttp) {
+class JellyfinClient(private val account: JellyfinAccount, private val http: JellyfinHttp = UrlJellyfinHttp(account.allowLanHttp)) {
     private val base = account.server
 
     /** The libraries of the user (movies, shows, home videos...), music and books left out. */
@@ -151,14 +206,18 @@ class JellyfinClient(private val account: JellyfinAccount, private val http: Jel
 
     /** Ends the server's re-encode of a [stream] (best effort; the server also ends idle ones). */
     fun stopEncoding(playSessionId: String) {
-        http.request("DELETE", "$base/Videos/ActiveEncodings?DeviceId=${enc(account.deviceId)}&PlaySessionId=${enc(playSessionId)}", authHeaders(account.token), null)
+        val url = "$base/Videos/ActiveEncodings?DeviceId=${enc(account.deviceId)}&PlaySessionId=${enc(playSessionId)}"
+        HomeNetwork.plainHttpRefusal(URL(url), account.allowLanHttp)?.let { throw it }
+        http.request("DELETE", url, authHeaders(account.token), null)
     }
 
     /** The video file as it is on the server (ExoPlayer plays MP4, MKV, WebM...), authorised by the URL. */
     fun streamUrl(itemId: String): String = "$base/Videos/${enc(itemId)}/stream?static=true&ApiKey=${enc(account.token)}"
 
     fun imageBytes(itemId: String, maxHeight: Int): ByteArray? {
-        val (code, body) = http.request("GET", "$base/Items/${enc(itemId)}/Images/Primary?maxHeight=$maxHeight&quality=80", authHeaders(account.token), null)
+        val url = "$base/Items/${enc(itemId)}/Images/Primary?maxHeight=$maxHeight&quality=80"
+        HomeNetwork.plainHttpRefusal(URL(url), account.allowLanHttp)?.let { throw it }
+        val (code, body) = http.request("GET", url, authHeaders(account.token), null)
         return body.takeIf { code in 200..299 && it.isNotEmpty() }
     }
 
@@ -172,12 +231,15 @@ class JellyfinClient(private val account: JellyfinAccount, private val http: Jel
 
     private fun get(path: String): JSONObject = call("GET", base + path, null, authHeaders(account.token))
 
-    private fun call(method: String, url: String, body: String?, headers: Map<String, String>): JSONObject =
-        Companion.call(http, method, url, body, headers)
+    private fun call(method: String, url: String, body: String?, headers: Map<String, String>): JSONObject {
+        HomeNetwork.plainHttpRefusal(URL(url), account.allowLanHttp)?.let { throw it }
+        return Companion.call(http, method, url, body, headers)
+    }
 
     private fun authHeaders(token: String?) = authHeaders(account.deviceId, token)
 
     companion object {
+        const val DEFAULT_SERVER = "https://"
         private const val PAGE = 500
         private const val AUDIO_BPS = 192_000L
         private const val CAP_MARGIN = 1.15
@@ -190,8 +252,16 @@ class JellyfinClient(private val account: JellyfinAccount, private val http: Jel
          * Signs in with [user] and [password]; returns the account to keep. The password is sent
          * once, in the request body, and not kept or logged.
          */
-        fun signIn(server: String, user: String, password: String, deviceId: String, http: JellyfinHttp = UrlJellyfinHttp): JellyfinAccount {
+        fun signIn(
+            server: String,
+            user: String,
+            password: String,
+            deviceId: String,
+            allowLanHttp: Boolean = false,
+            http: JellyfinHttp = UrlJellyfinHttp(allowLanHttp),
+        ): JellyfinAccount {
             val base = normalizeServer(server)
+            HomeNetwork.plainHttpRefusal(URL(base), allowLanHttp)?.let { throw it }
             val body = JSONObject().put("Username", user).put("Pw", password).toString()
             val json = try {
                 call(http, "POST", "$base/Users/AuthenticateByName", body, authHeaders(deviceId, null))
@@ -201,18 +271,30 @@ class JellyfinClient(private val account: JellyfinAccount, private val http: Jel
             val token = json.optString("AccessToken").takeIf { it.isNotEmpty() } ?: throw JellyfinException("The server didn't sign in (no access token)")
             val u = json.optJSONObject("User")
             val userId = u?.optString("Id")?.takeIf { it.isNotEmpty() } ?: throw JellyfinException("The server didn't say who signed in")
-            return JellyfinAccount(base, userId, u.optString("Name", user), token, deviceId)
+            return JellyfinAccount(base, userId, u.optString("Name", user), token, deviceId, allowLanHttp)
         }
 
-        /** "jelly.local:8096/" → "http://jelly.local:8096"; a scheme given is kept. */
+        /** "jelly.example:8096/" → "https://jelly.example:8096"; an http(s) scheme given is kept. */
         fun normalizeServer(server: String): String {
-            val s = server.trim().trimEnd('/')
-            require(s.isNotEmpty()) { "No server address" }
-            val withScheme = if ("://" in s) s else "http://$s"
-            val uri = runCatching { URI(withScheme) }.getOrNull()
-            if (uri?.host.isNullOrEmpty() || (uri!!.scheme != "http" && uri.scheme != "https")) throw JellyfinException("Not a server address: $server")
-            return withScheme
+            val trimmed = server.trim()
+            if (trimmed.isEmpty()) throw JellyfinException("No server address")
+            val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
+            val normalized = withScheme.trimEnd('/')
+            val uri = runCatching { URI(normalized) }.getOrNull()
+            val scheme = uri?.scheme?.lowercase()
+            if (uri == null || uri.host.isNullOrEmpty() || (scheme != "http" && scheme != "https")) {
+                throw JellyfinException("Not a server address: $server")
+            }
+            return scheme + normalized.substring(uri.scheme.length)
         }
+
+        /** Why plain http for [server] is refused, or null (also when [server] isn't a valid URL yet). */
+        fun plainHttpRefusal(server: String, allowLanHttp: Boolean): PlainHttpRefused? {
+            val normalized = runCatching { normalizeServer(server) }.getOrNull() ?: return null
+            return runCatching { HomeNetwork.plainHttpRefusal(URL(normalized), allowLanHttp) }.getOrNull()
+        }
+
+        fun hasValidServer(server: String): Boolean = runCatching { normalizeServer(server) }.isSuccess
 
         /** Jellyfin's client identification, with the access token once signed in. */
         fun authHeaders(deviceId: String, token: String?): Map<String, String> {
@@ -227,6 +309,8 @@ class JellyfinClient(private val account: JellyfinAccount, private val http: Jel
         private fun call(http: JellyfinHttp, method: String, url: String, body: String?, headers: Map<String, String>): JSONObject {
             val (code, bytes) = try {
                 http.request(method, url, headers, body)
+            } catch (e: JellyfinException) {
+                throw e
             } catch (e: IOException) {
                 throw JellyfinException("Can't reach the server (${e.javaClass.simpleName})")
             }

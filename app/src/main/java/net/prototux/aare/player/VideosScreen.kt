@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,7 +53,7 @@ import net.prototux.aare.host.CarRuntime
 import net.prototux.aare.media.CircleButton
 import net.prototux.aare.media.Placeholder
 import net.prototux.aare.media.formatTime
-import net.prototux.aare.ui.car.carFocusHighlight
+import net.prototux.aare.ui.car.carClickable
 import net.prototux.aare.ui.theme.LocalCarDimens
 
 /** Where the Videos app is: a page of a list, or a video playing. */
@@ -158,7 +157,11 @@ internal fun VideosScreen(runtime: CarRuntime, driving: Boolean, settings: Setti
             when {
                 driving -> Placeholder(stringResource(R.string.videos_parked_only), loading = false, icon = Icons.Rounded.Movie)
                 r == null -> Placeholder(stringResource(R.string.common_loading), loading = true)
-                r.isFailure -> Placeholder(stringResource(R.string.videos_load_failed, r.exceptionOrNull()?.message ?: ""), loading = false, icon = Icons.Rounded.Movie)
+                r.isFailure -> {
+                    val ex = r.exceptionOrNull()
+                    val msg = if (ex is PlainHttpRefused) ex.userMessage(context) else ex?.message ?: ""
+                    Placeholder(stringResource(R.string.videos_load_failed, msg), loading = false, icon = Icons.Rounded.Movie)
+                }
                 r.getOrThrow().isEmpty() -> Placeholder(emptyText(context, page), loading = false, icon = Icons.Rounded.VideoLibrary)
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                     items(r.getOrThrow(), key = { it.key }) { row -> RowView(row) { open(row.open) } }
@@ -228,7 +231,7 @@ private fun RowView(row: VideoRow, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier.fillMaxWidth().heightIn(min = LocalCarDimens.current.touchTarget).clip(shape)
-            .carFocusHighlight(shape).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+            .carClickable(shape, onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val thumb by produceState<Bitmap?>(null, row.key) { value = row.thumb?.let { load -> withContext(Dispatchers.IO) { runCatching { load() }.getOrNull() } } }

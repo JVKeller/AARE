@@ -524,6 +524,7 @@
     <string name="browser_reload">Reload</string>
     <string name="browser_home">Home page</string>
     <string name="browser_address_hint">Search or type a web address</string>
+    <string name="browser_http_blocked">Plain http:// pages aren\'t allowed here. Use https://.</string>
 
     <!-- video: AARE's video player on the car screen -->
     <string name="video_paused_driving">The picture is hidden while driving. The sound carries on.</string>
@@ -566,7 +567,10 @@
     <string name="jellyfin_quality_original">Original</string>
     <string name="jellyfin_quality_hint">Videos above this are re-encoded by your Jellyfin server to fit, so they start quickly over mobile data. Original plays every file as it is.</string>
     <string name="jellyfin_signed_in">Signed in as %1$s on %2$s</string>
-    <string name="jellyfin_cleartext_warning">This address isn\'t https: the password and videos cross the network unencrypted. Fine at home, not over the internet.</string>
+    <string name="jellyfin_http_lan_title">Allow plain http on my home network</string>
+    <string name="jellyfin_http_lan_subtitle">Off by default. Lets http:// addresses on your home network work (192.168.…, 10.…, name.local). Not encrypted: anyone on that network can read your password and videos. Other addresses always need https://.</string>
+    <string name="jellyfin_error_http_outside_home">Plain http:// only works on your home network: use https://</string>
+    <string name="jellyfin_error_http_lan_off">Plain http:// is off: turn on \"Allow plain http on my home network\"</string>
     <string name="jellyfin_hint">Your Jellyfin server\'s libraries appear in the car\'s Videos app. The password isn\'t kept: AARE keeps the sign-in Jellyfin gives it.</string>
     <plurals name="videos_count">
         <item quantity="one">%d video</item>
