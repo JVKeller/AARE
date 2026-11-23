@@ -1,5 +1,10 @@
 package net.prototux.aare.ui.car
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,15 +25,24 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import net.prototux.aare.R
 import net.prototux.aare.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import net.prototux.aare.media.CircleButton
+import net.prototux.aare.media.NowPlayingVisuals
 import net.prototux.aare.media.Pill
 import net.prototux.aare.ui.theme.LocalCarDimens
 
@@ -47,8 +61,18 @@ internal fun CarSettingsScreen(settings: Settings, modifier: Modifier) {
     var aloud by remember { mutableStateOf(settings.readMessagesAloud) }
     var audio by remember { mutableStateOf(settings.carAudio) }
     var darkBar by remember { mutableStateOf(settings.darkBar) }
+    var railWidgets by remember { mutableStateOf(RailWidget.parse(settings.railWidgets)) }
     var cards by remember { mutableStateOf(DashCard.parse(settings.dashboardCards)) }
+    var mapBig by remember { mutableStateOf(settings.dashboardMapBig) }
+    var agendaCount by remember { mutableStateOf(settings.calendarAgendaCount) }
     var passenger by remember { mutableStateOf(settings.ignoreDriving) }
+    var visuals by remember { mutableStateOf(false) }
+    if (visuals) {
+        // The car's Back comes here first (BackHandlers), then the settings app.
+        BackHandler { visuals = false }
+        CarVisualsSettings(settings, modifier)
+        return
+    }
     LazyColumn(
         modifier.background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(horizontal = 32.dp, vertical = 24.dp),
@@ -61,7 +85,7 @@ internal fun CarSettingsScreen(settings: Settings, modifier: Modifier) {
             }
         }
         item {
-            Choice(stringResource(R.string.setup_choice_bar), listOf(Settings.RAIL_AUTO to stringResource(R.string.setup_choice_bar_auto), Settings.RAIL_LEFT to stringResource(R.string.setup_choice_left), Settings.RAIL_RIGHT to stringResource(R.string.setup_choice_right), Settings.RAIL_BOTTOM to stringResource(R.string.setup_choice_bottom)), rail) {
+            CarSelect(stringResource(R.string.setup_choice_bar), listOf(Settings.RAIL_AUTO to stringResource(R.string.setup_choice_bar_auto), Settings.RAIL_LEFT to stringResource(R.string.setup_choice_left), Settings.RAIL_RIGHT to stringResource(R.string.setup_choice_right), Settings.RAIL_BOTTOM to stringResource(R.string.setup_choice_bottom)), rail) {
                 rail = it; settings.railPosition = it
             }
         }
@@ -69,18 +93,122 @@ internal fun CarSettingsScreen(settings: Settings, modifier: Modifier) {
             StyleChoices(
                 themeId, layoutId, accent,
                 choice = { title, options, selected, onSelect -> Choice(title, options, selected, onSelect) },
+                select = { title, options, selected, onSelect -> CarSelect(title, options, selected, ::styleSwatch, onSelect) },
                 onChange = { t, l -> themeId = t; layoutId = l; settings.carThemeId = t; settings.carLayoutId = l },
                 onAccent = { accent = it; settings.carAccent = it },
             )
         }
         item { SwitchRow(stringResource(R.string.setup_switch_dark_bar), darkBar) { darkBar = it; settings.darkBar = it } }
         item {
+            RailWidgetsEditor(railWidgets, LocalCarDimens.current.touchTarget) { railWidgets = it; settings.railWidgets = it.map(RailWidget::id) }
+        }
+        item {
             DashboardCardsEditor(cards, LocalCarDimens.current.touchTarget) { cards = it; settings.dashboardCards = it.map(DashCard::id) }
+        }
+        item { SwitchRow(stringResource(R.string.dash_map_big_title), mapBig) { mapBig = it; settings.dashboardMapBig = it } }
+        item {
+            Choice(stringResource(R.string.setup_choice_agenda_count), (1..5).map { it.toString() to it.toString() }, agendaCount.toString()) {
+                agendaCount = it.toInt(); settings.calendarAgendaCount = it.toInt()
+            }
         }
         item { SwitchRow(stringResource(R.string.setup_switch_passenger), passenger) { passenger = it; settings.ignoreDriving = it } }
         item { SwitchRow(stringResource(R.string.setup_switch_message_notifications), banners) { banners = it; settings.messageBanners = it } }
         item { SwitchRow(stringResource(R.string.msg_toggle_read_aloud_title), aloud) { aloud = it; settings.readMessagesAloud = it } }
         item { SwitchRow(stringResource(R.string.setup_switch_audio_next_connection), audio) { audio = it; settings.carAudio = it } }
+        item {
+            val v = NowPlayingVisuals.byId(settings.nowPlayingVisual)
+            EntryRow(stringResource(R.string.visuals_title),
+                if (v == null) stringResource(R.string.visuals_entry_off) else stringResource(R.string.visuals_entry_on, stringResource(R.string.visualizer_toggle_title))) { visuals = true }
+        }
+    }
+}
+
+/** The now-playing visuals: which one, how it looks, its delay against the car's sound. */
+@Composable
+private fun CarVisualsSettings(settings: Settings, modifier: Modifier) {
+    var visualizer by remember { mutableStateOf(settings.nowPlayingVisual != Settings.VISUAL_OFF) }
+    var full by remember { mutableStateOf(settings.visualizerFullScreen) }
+    var colors by remember { mutableStateOf(settings.visualizerColors) }
+    var bars by remember { mutableStateOf(settings.visualizerBars) }
+    var opacity by remember { mutableIntStateOf(settings.visualizerOpacityPct) }
+    var peaks by remember { mutableStateOf(settings.visualizerPeaks) }
+    var onCard by remember { mutableStateOf(settings.visualizerOnCard) }
+    var fall by remember { mutableStateOf(settings.visualizerFall) }
+    var art by remember { mutableStateOf(settings.visualizerArtBackground) }
+    var delay by remember { mutableIntStateOf(settings.visualizerDelayMs) }
+    LazyColumn(
+        modifier.background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(horizontal = 32.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item { Text(stringResource(R.string.visuals_title), style = MaterialTheme.typography.headlineSmall) }
+        item {
+            SwitchRow(stringResource(R.string.setup_switch_visualizer), visualizer) {
+                visualizer = it; settings.nowPlayingVisual = if (it) Settings.VISUAL_SPECTRUM else Settings.VISUAL_OFF
+            }
+        }
+        if (!visualizer) return@LazyColumn
+        item { SwitchRow(stringResource(R.string.setup_switch_visualizer_full_screen), full) { full = it; settings.visualizerFullScreen = it } }
+        item { SwitchRow(stringResource(R.string.visualizer_art_background), art) { art = it; settings.visualizerArtBackground = it } }
+        item {
+            Choice(stringResource(R.string.visualizer_bars_title), listOf(
+                Settings.VISUAL_BARS_ROUNDED to stringResource(R.string.visualizer_bars_rounded),
+                Settings.VISUAL_BARS_SQUARE to stringResource(R.string.visualizer_bars_square),
+            ), bars) { bars = it; settings.visualizerBars = it }
+        }
+        item {
+            Choice(stringResource(R.string.visualizer_colors_title), listOf(
+                Settings.VISUAL_COLORS_SPECTRAL to stringResource(R.string.visualizer_colors_spectral),
+                Settings.VISUAL_COLORS_SYSTEM to stringResource(R.string.visualizer_colors_system),
+            ), colors) { colors = it; settings.visualizerColors = it }
+        }
+        item { SwitchRow(stringResource(R.string.visualizer_on_card), onCard) { onCard = it; settings.visualizerOnCard = it } }
+        item { SwitchRow(stringResource(R.string.visualizer_peaks), peaks) { peaks = it; settings.visualizerPeaks = it } }
+        item {
+            Choice(stringResource(R.string.visualizer_fall_title), listOf(
+                Settings.VISUAL_FALL_SLOW to stringResource(R.string.visualizer_fall_slow),
+                Settings.VISUAL_FALL_NORMAL to stringResource(R.string.visualizer_fall_normal),
+                Settings.VISUAL_FALL_FAST to stringResource(R.string.visualizer_fall_fast),
+            ), fall) { fall = it; settings.visualizerFall = it }
+        }
+        item {
+            StepRow(stringResource(R.string.visualizer_opacity_title), stringResource(R.string.visualizer_opacity_value, opacity),
+                stringResource(R.string.visualizer_opacity_less), stringResource(R.string.visualizer_opacity_more),
+                canLess = opacity > Settings.VISUAL_OPACITY_MIN, canMore = opacity < 100,
+                less = { settings.visualizerOpacityPct = opacity - 10; opacity = settings.visualizerOpacityPct },
+                more = { settings.visualizerOpacityPct = opacity + 10; opacity = settings.visualizerOpacityPct })
+        }
+        item {
+            StepRow(stringResource(R.string.visualizer_delay_title), stringResource(R.string.visualizer_delay_value, delay),
+                stringResource(R.string.visualizer_delay_less), stringResource(R.string.visualizer_delay_more),
+                canLess = delay > 0, canMore = delay < Settings.VISUAL_DELAY_MAX_MS,
+                less = { settings.visualizerDelayMs = delay - Settings.VISUAL_DELAY_STEP_MS; delay = settings.visualizerDelayMs },
+                more = { settings.visualizerDelayMs = delay + Settings.VISUAL_DELAY_STEP_MS; delay = settings.visualizerDelayMs })
+        }
+    }
+}
+
+/** A value changed in steps with - and + buttons rather than a slider: the knob and the D-pad press buttons. */
+@Composable
+private fun StepRow(title: String, value: String, lessLabel: String, moreLabel: String, canLess: Boolean, canMore: Boolean, less: () -> Unit, more: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        CircleButton(Icons.Rounded.Remove, lessLabel, enabled = canLess, onClick = less)
+        Text(value, style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(96.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        CircleButton(Icons.Rounded.Add, moreLabel, enabled = canMore, onClick = more)
+    }
+}
+
+/** A row that opens a page of more settings. */
+@Composable
+private fun EntryRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = LocalCarDimens.current.touchTarget).carClickable(RoundedCornerShape(16.dp), onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
     }
 }
 
@@ -95,11 +223,44 @@ private fun Choice(title: String, options: List<Pair<String, String>>, selected:
     }
 }
 
+/**
+ * A long list of choices as one row with the current value; tapping it (or the knob's press) unfolds
+ * every option below, one full-size row each, and picking one folds it again. The car screen's
+ * stand-in for a drop-down: a pop-up menu is awkward with the knob, and a row of pills can't show
+ * eleven labels at arm's length.
+ */
+@Composable
+private fun CarSelect(title: String, options: List<Pair<String, String>>, selected: String, swatch: (String) -> List<Color> = { emptyList() }, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val rowHeight = LocalCarDimens.current.touchTarget
+    Column {
+        Row(Modifier.fillMaxWidth().heightIn(min = rowHeight).carClickable(MaterialTheme.shapes.medium) { open = !open },
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(options.firstOrNull { it.first == selected }?.second.orEmpty(), style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+        }
+        if (open) options.forEach { (value, label) ->
+            Row(Modifier.fillMaxWidth().heightIn(min = rowHeight).carClickable(MaterialTheme.shapes.medium) { onSelect(value); open = false }
+                .padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                swatch(value).takeIf { it.isNotEmpty() }?.let { Swatch(it, 32.dp); Spacer(Modifier.width(16.dp)) }
+                Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                if (value == selected) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
 @Composable
 private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = LocalCarDimens.current.touchTarget).carFocusHighlight(RoundedCornerShape(16.dp)).clickable { onChange(!checked) },
+    Row(Modifier.fillMaxWidth().heightIn(min = LocalCarDimens.current.touchTarget).carClickable(RoundedCornerShape(16.dp)) { onChange(!checked) },
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        // Material Switch, not yet carClickable: the row above already gives this whole row the
+        // knob focus and highlight, see the allowlist in CarScreenReachabilityCheckTest.
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }

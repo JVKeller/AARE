@@ -45,8 +45,83 @@ class DashboardCardsTest {
 
     @Test
     fun movingSwapsAndClamps() {
-        assertEquals(listOf(MEDIA, MAP, CALENDAR), listOf(MAP, MEDIA, CALENDAR).moved(1, -1))
-        assertEquals(listOf(MAP, MEDIA, CALENDAR), listOf(MAP, MEDIA, CALENDAR).moved(0, -1))
-        assertEquals(listOf(MEDIA, CALENDAR, MAP), listOf(MAP, MEDIA, CALENDAR).moved(0, 5))
+        assertEquals(listOf(MEDIA, MAP, CALENDAR), listOf(MAP, MEDIA, CALENDAR).movedBy(1, -1))
+        assertEquals(listOf(MAP, MEDIA, CALENDAR), listOf(MAP, MEDIA, CALENDAR).movedBy(0, -1))
+        assertEquals(listOf(MEDIA, CALENDAR, MAP), listOf(MAP, MEDIA, CALENDAR).movedBy(0, 5))
+    }
+
+    @Test
+    fun switchOffIsTodaysSlotsWithTheFirstBig() {
+        val l = dashboardLayout(listOf(MEDIA, MAP, CALENDAR), 3, mapBig = false) { true }
+        assertEquals(DashSlots(listOf(MEDIA, MAP, CALENDAR), 0, bigFirst = true), l)
+        assertEquals(listOf(0, 1, 2), (0..2).map(l::rank))
+    }
+
+    @Test
+    fun theMapKeepsTheBigSizeAfterTheMusic() {
+        val l = dashboardLayout(listOf(MEDIA, MAP, CALENDAR), 3, mapBig = true) { true }
+        assertEquals(DashSlots(listOf(MEDIA, MAP, CALENDAR), 1, bigFirst = false), l)
+        assertEquals(listOf(1, 0, 2), (0..2).map(l::rank))
+    }
+
+    @Test
+    fun theMapFirstIsUnchangedWithTheSwitchOn() {
+        assertEquals(DashSlots(listOf(MAP, MEDIA, CALENDAR), 0, bigFirst = true), dashboardLayout(DashCard.DEFAULT, 3, mapBig = true) { true })
+    }
+
+    @Test
+    fun theMapAfterTheSlotLimitStillShows() {
+        val l = dashboardLayout(listOf(MEDIA, CALENDAR, NOTIFICATION, MAP), 3, mapBig = true) { true }
+        assertEquals(DashSlots(listOf(MEDIA, CALENDAR, MAP), 2, bigFirst = false), l)
+        assertEquals(listOf(1, 2, 0), (0..2).map(l::rank))
+        // Cards with nothing to show are skipped before the limit, as without the switch.
+        assertEquals(
+            DashSlots(listOf(MEDIA, NOTIFICATION, MAP), 2, bigFirst = false),
+            dashboardLayout(listOf(MEDIA, CALENDAR, NOTIFICATION, WEATHER, MAP), 3, mapBig = true) { it != CALENDAR },
+        )
+    }
+
+    @Test
+    fun aHiddenMapMakesTheSwitchDoNothing() {
+        val order = listOf(MEDIA, CALENDAR, WEATHER)
+        assertEquals(dashboardLayout(order, 3, mapBig = false) { true }, dashboardLayout(order, 3, mapBig = true) { true })
+    }
+
+    @Test
+    fun theMapAloneIsBig() {
+        assertEquals(DashSlots(listOf(MAP), 0, bigFirst = false), dashboardLayout(listOf(CALENDAR, MAP), 3, mapBig = true) { it != CALENDAR })
+    }
+
+    @Test
+    fun twoSlotsKeepTheMapAndTheFirstOther() {
+        assertEquals(DashSlots(listOf(MEDIA, MAP), 1, bigFirst = false), dashboardLayout(listOf(MEDIA, WEATHER, MAP), 2, mapBig = true) { true })
+    }
+
+    @Test
+    fun aCardBeforeTheMapKeepsItsSideWhenItComesAndGoes() {
+        val order = listOf(CALENDAR, MAP, MEDIA)
+        assertEquals(DashSlots(listOf(CALENDAR, MAP, MEDIA), 1, bigFirst = false), dashboardLayout(order, 3, mapBig = true) { true })
+        assertEquals(DashSlots(listOf(MAP, MEDIA), 0, bigFirst = false), dashboardLayout(order, 3, mapBig = true) { it != CALENDAR })
+    }
+
+    @Test
+    fun wideScreensWithRoomGetThreeColumns() {
+        // 1920x720 and 2560x720 at 160 dpi, less the side rail (~90 dp)
+        assertEquals(DashLayout.THREE_COLUMNS, dashboardLayout(1830f, 700f, 12f))
+        assertEquals(DashLayout.THREE_COLUMNS, dashboardLayout(2470f, 700f, 12f))
+    }
+
+    @Test
+    fun wideButCrampedScreensStackTheSideCards() {
+        // Wide enough in ratio, but the third card would be a sliver: big card, then 2 over 3.
+        assertEquals(DashLayout.BIG_AND_STACKED, dashboardLayout(1000f, 460f, 12f))
+        assertEquals(DashLayout.BIG_AND_STACKED, dashboardLayout(1200f, 560f, 12f))
+    }
+
+    @Test
+    fun ordinaryScreensKeepTheirLayouts() {
+        assertEquals(DashLayout.BIG_AND_STACKED, dashboardLayout(1100f, 620f, 12f)) // 1280x720 class
+        assertEquals(DashLayout.NARROW, dashboardLayout(500f, 400f, 12f))
+        assertEquals(DashLayout.PORTRAIT, dashboardLayout(720f, 1200f, 12f))
     }
 }
