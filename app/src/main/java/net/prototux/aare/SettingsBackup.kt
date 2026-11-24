@@ -169,6 +169,7 @@ object SettingsBackup {
         "cert_index", "cert_update_last_check_ms", "cert_expiry_notified", "cert_expiry_dismissed",
         "old_android_notice_dismissed",
         "jellyfin_server", "jellyfin_user_id", "jellyfin_user_name", "jellyfin_token", // a home server and its sign-in
+        "live_tv_recent", // channel ids on that server
     )
 
     /** [all]: a `SharedPreferences.getAll()` map. The file to export: [ALLOWED] keys only. */
