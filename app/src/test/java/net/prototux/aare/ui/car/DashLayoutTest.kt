@@ -91,9 +91,9 @@ class DashLayoutTest {
         // Extreme weights starve map even though container is wide -> fails.
         val starved = DashNode.Split(SplitAxis.HORIZONTAL, listOf(mapLeaf, weatherLeaf), listOf(0.1f, 0.9f))
         assertFalse(fits(starved, widthDp = 1012f, heightDp = 500f, gutterDp = 12f, minSizes = mins))
-        // Default min sizes only contain v1 cards; future ids like "clock" use fallback.
+        // Every card has its own minimum; an unknown id (a card from a newer version) uses the fallback.
         assertEquals(DashCard.entries.map { it.id }.toSet(), DEFAULT_MIN_SIZES.byCardId.keys)
-        assertEquals(DEFAULT_CARD_MIN_SIZE, DEFAULT_MIN_SIZES.of("clock"))
+        assertEquals(DEFAULT_CARD_MIN_SIZE, DEFAULT_MIN_SIZES.of("future-card"))
     }
 
     // ---------------------------------------------------------------- divider drag, clamp, snap
@@ -417,7 +417,87 @@ class DashLayoutTest {
         assertEquals(mapLeaf, resolveEmptyCards(tree, hasContent = { false }))
     }
 
+    @Test
+    fun aMinimizedCardShrinksToAStripAndItsNeighboursTakeTheSpace() {
+        // A column: clock, phone, speed, equal thirds of 600 dp; the phone shrinks to one line.
+        val col = DashNode.Split(SplitAxis.VERTICAL,
+            listOf(DashNode.Leaf("clock", "clock"), DashNode.Leaf("phone", "phone"), DashNode.Leaf("speed", "speed")), listOf(1f, 1f, 1f))
+        val min = minimizeLeaves(col, setOf("phone"), 300f, 600f, gutterDp = 0f)
+        val geom = layoutGeometry(min, 300f, 600f, 0f)
+        assertEquals(MINIMIZED_ROW_DP, geom.rectOf("phone")!!.height, 0.5f)
+        assertEquals((600f - MINIMIZED_ROW_DP) / 2, geom.rectOf("clock")!!.height, 0.5f)
+        assertEquals((600f - MINIMIZED_ROW_DP) / 2, geom.rectOf("speed")!!.height, 0.5f)
+        // In a row of cards it becomes a narrow column instead.
+        val row = col.copy(axis = SplitAxis.HORIZONTAL)
+        assertEquals(MINIMIZED_COLUMN_DP, layoutGeometry(minimizeLeaves(row, setOf("phone"), 900f, 300f, 0f), 900f, 300f, 0f).rectOf("phone")!!.width, 0.5f)
+        // Nested: the strip is measured in its own split.
+        val nested = DashNode.Split(SplitAxis.HORIZONTAL, listOf(DashNode.Leaf("map", "map"), col), listOf(0.5f, 0.5f))
+        assertEquals(MINIMIZED_ROW_DP, layoutGeometry(minimizeLeaves(nested, setOf("phone"), 600f, 600f, 0f), 600f, 600f, 0f).rectOf("phone")!!.height, 0.5f)
+        // Already smaller, or the only card: unchanged.
+        val tiny = col.copy(weights = listOf(1f, 0.05f, 1f))
+        val tinyPhone = layoutGeometry(tiny, 300f, 600f, 0f).rectOf("phone")!!.height
+        assertEquals(tinyPhone, layoutGeometry(minimizeLeaves(tiny, setOf("phone"), 300f, 600f, 0f), 300f, 600f, 0f).rectOf("phone")!!.height, 0.5f)
+        val alone = DashNode.Leaf("phone", "phone")
+        assertEquals(alone, minimizeLeaves(alone, setOf("phone"), 300f, 600f))
+    }
+
     // ---------------------------------------------------------------- store & serialization
+
+    @Test
+    fun aStoreKnowsWhetherAnyCarHasAChosenLayout() {
+        // Settings.dashboardCustom's default for users from before the Automatic / Custom switch.
+        val car = HeadUnitKey("Mazda", 1700, 640)
+        val layout = NamedDashLayout("l", "L", DashNode.Leaf("map", "map"))
+        assertFalse(DashLayoutStore().hasActiveLayout())
+        assertFalse(DashLayoutStore().saveLayout(car, layout, activate = false).hasActiveLayout())
+        assertTrue(DashLayoutStore().saveLayout(car, layout, activate = true).hasActiveLayout())
+    }
+
+
+    @Test
+    fun aMalformedOrHandEditedStoreFallsBackToAutomaticAndNeverThrows() {
+        // dashboard_layouts comes in through the settings file too, which isn't trusted.
+        val car = HeadUnitKey("Mazda", 1700, 640)
+        fun store(root: String) = """{"v":1,"hus":[{"hu":"Mazda","w":1700,"h":640,"layouts":[{"id":"x","name":"x","root":$root}],"active":"x"}]}"""
+        val leaf = """{"t":"l","id":"a","c":"map"}"""
+        val inputs = listOf(
+            null, "", "   ", "not json", "[]", "{}", "{\"v\":2}", "{\"v\":1,\"hus\":5}", "{\"v\":1,\"hus\":[5,null,\"x\"]}",
+            """{"v":1,"hus":[{"hu":"","w":-1,"h":"x","layouts":[]}]}""",
+            store("null"), store("5"), store("{}"), store("""{"t":"q"}"""),
+            store("""{"t":"h","w":[3e38,3e38],"c":[$leaf,$leaf]}"""),
+            store("""{"t":"h","w":[1,"x"],"c":[$leaf,$leaf]}"""),
+            store("""{"t":"h","w":[1],"c":[$leaf,$leaf]}"""),
+            store("""{"t":"h","w":[0,-1],"c":[$leaf,$leaf]}"""),
+            store("""{"t":"h","w":[],"c":[]}"""),
+            store("""{"t":"l","id":"a","c":"no-such-card"}"""),
+            store("""{"t":"l","id":"a","c":"map","hide":"yes"}"""),
+            store((1..200).fold(leaf) { acc, _ -> """{"t":"v","w":[1,1],"c":[$acc,$leaf]}""" }),
+            store("""{"t":"h","w":[${(1..500).joinToString(",") { "1" }}],"c":[${(1..500).joinToString(",") { leaf }}]}"""),
+        )
+        val known = DashCard.entries.map { it.id }.toSet()
+        for (raw in inputs) {
+            val resolved = DashLayoutStore.fromJson(raw).resolveLayout(car, 1580f, 616f, minSizes = DISPLAY_MIN_SIZES, isKnownCard = { it in known })
+            val geom = layoutGeometry(resolved.root, 1580f, 616f, DEFAULT_GUTTER_DP)
+            assertTrue("leaves for $raw", geom.leaves.isNotEmpty())
+            for ((_, r) in geom.leaves) {
+                assertTrue("finite rect for $raw", r.width.isFinite() && r.height.isFinite() && r.width >= 0f && r.height >= 0f)
+            }
+        }
+    }
+
+
+    @Test
+    fun swappedCardBelowItsEditorMinimumStillShowsTheSavedLayout() {
+        // The user's car-test case: the trip card (min 120 wide) swapped into a narrow slot meant for the speed.
+        val car = HeadUnitKey("Mazda", 1700, 640)
+        val tree = DashNode.Split(SplitAxis.HORIZONTAL,
+            listOf(DashNode.Leaf("a", DashCard.SPEED.id), DashNode.Leaf("b", DashCard.TRIP.id), DashNode.Leaf("c", DashCard.MEDIA.id)),
+            listOf(0.44f, 0.06f, 0.5f))
+        val store = DashLayoutStore().saveLayout(car, NamedDashLayout("l", "Swapped", tree))
+        assertFalse(fits(tree, 1580f, 616f, DEFAULT_GUTTER_DP, DEFAULT_MIN_SIZES))
+        assertEquals(DashLayoutSource.CUSTOM, store.resolveLayout(car, 1580f, 616f, minSizes = DISPLAY_MIN_SIZES).source)
+    }
+
 
     @Test
     fun storeManagesMultipleNamedLayoutsPerHeadUnitAndResolutionFallback() {
@@ -484,6 +564,18 @@ class DashLayoutTest {
         assertEquals(listOf(mazda), restored.knownHeadUnits())
         assertNull(restored.forHeadUnit(mazda).activeLayoutId)
         assertTrue(restored.forHeadUnit(mazda).layouts.isEmpty())
+    }
+
+    @Test
+    fun contentSizeIsRememberedKeptBySavesAndRoundTrips() {
+        val mazda = HeadUnitKey("Mazda Connect", 1700, 640)
+        var store = DashLayoutStore().rememberContentSize(mazda, 1580, 616)
+        assertTrue(store === store.rememberContentSize(mazda, 1580, 616))
+        store = store.saveLayout(mazda, NamedDashLayout("l1", "Mine", mapLeaf))
+        val entry = DashLayoutStore.fromJson(store.toJson()).forHeadUnit(mazda)
+        assertEquals(1580, entry.contentWidthDp)
+        assertEquals(616, entry.contentHeightDp)
+        assertEquals("l1", entry.activeLayoutId)
     }
 
     @Test
@@ -586,6 +678,117 @@ class DashLayoutTest {
         val leafIds = hu.layouts[0].root.leaves().map { it.id }
         assertEquals(2, leafIds.distinct().size)
         assertEquals(listOf("clock", "clock-2"), leafIds)
+    }
+
+    // ---------------------------------------------------------------- hideWhenEmpty
+
+    @Test
+    fun hideWhenEmptyPerCardCollapsesFlaggedOnlyKeepsUnflaggedAndNeverEmpties() {
+        val notifLeaf = DashNode.Leaf("notification", "notification", hideWhenEmpty = false)
+        val hideCalLeaf = DashNode.Leaf("calendar", "calendar", hideWhenEmpty = true)
+        val tree = DashNode.Split(
+            SplitAxis.HORIZONTAL,
+            listOf(
+                mapLeaf,
+                DashNode.Split(SplitAxis.VERTICAL, listOf(hideCalLeaf, notifLeaf), listOf(0.5f, 0.5f)),
+            ),
+            listOf(0.6f, 0.4f),
+        )
+
+        // Calendar and notification are both empty: calendar (hideWhenEmpty=true) collapses so
+        // notification (hideWhenEmpty=false) takes the whole right column; map is untouched.
+        val resolved = resolveEmptyCards(tree, hasContent = { it == "map" }, policy = EmptyCardPolicy.PER_CARD)
+        assertEquals(listOf("map", "notification"), resolved.leaves().map { it.id })
+        val gBefore = layoutGeometry(tree, 1160f, 696f)
+        val gAfter = layoutGeometry(resolved, 1160f, 696f)
+        assertEquals(gBefore.rectOf("map"), gAfter.rectOf("map"))
+        assertEquals(696f, gAfter.rectOf("notification")!!.height, 0.1f)
+
+        // When calendar gets content again, it stays in place.
+        val withEvent = resolveEmptyCards(tree, hasContent = { it == "map" || it == "calendar" }, policy = EmptyCardPolicy.PER_CARD)
+        assertEquals(listOf("map", "calendar", "notification"), withEvent.leaves().map { it.id })
+
+        // Never empty: if EVERY leaf is flagged hideWhenEmpty and empty, keep the first leaf.
+        val allHidden = DashNode.Split(
+            SplitAxis.HORIZONTAL,
+            listOf(
+                DashNode.Leaf("calendar", "calendar", hideWhenEmpty = true),
+                DashNode.Leaf("notification", "notification", hideWhenEmpty = true),
+            ),
+            listOf(0.5f, 0.5f),
+        )
+        assertEquals(
+            DashNode.Leaf("calendar", "calendar", hideWhenEmpty = true),
+            resolveEmptyCards(allHidden, hasContent = { false }, policy = EmptyCardPolicy.PER_CARD),
+        )
+
+        // resolveLayout respects EmptyCardPolicy.PER_CARD.
+        val hu = HeadUnitKey("Mazda Connect", 1700, 640)
+        val store = DashLayoutStore().saveLayout(hu, NamedDashLayout("l1", "AutoHide", tree))
+        val live = store.resolveLayout(
+            hu, 1580f, 616f,
+            isVisible = { it == "map" },
+            emptyPolicy = EmptyCardPolicy.PER_CARD,
+        )
+        assertEquals(DashLayoutSource.CUSTOM, live.source)
+        assertEquals(listOf("map", "notification"), live.root.leaves().map { it.id })
+    }
+
+    @Test
+    fun setHideWhenEmptyAndTreeEditsPreserveFlag() {
+        var tree: DashNode = DashNode.Split(SplitAxis.HORIZONTAL, listOf(mapLeaf, calLeaf), listOf(0.6f, 0.4f))
+        tree = setHideWhenEmpty(tree, "calendar", true)
+        assertFalse(tree.findLeaf("map")!!.hideWhenEmpty)
+        assertTrue(tree.findLeaf("calendar")!!.hideWhenEmpty)
+
+        // No-op when unchanged or unknown id.
+        assertEquals(tree, setHideWhenEmpty(tree, "calendar", true))
+        assertEquals(tree, setHideWhenEmpty(tree, "missing", true))
+
+        // Swap moves hideWhenEmpty with the leaf.
+        val swapped = swapLeaves(tree, "map", "calendar")
+        assertTrue(swapped.findLeaf("calendar")!!.hideWhenEmpty)
+        assertFalse(swapped.findLeaf("map")!!.hideWhenEmpty)
+
+        // changeCard preserves hideWhenEmpty.
+        val changed = changeCard(swapped, "calendar", "notification")
+        assertEquals("notification", changed.findLeaf("calendar")!!.cardId)
+        assertTrue(changed.findLeaf("calendar")!!.hideWhenEmpty)
+
+        // addCard creates new leaf with hideWhenEmpty = false and keeps existing leaf's flag.
+        val added = addCard(changed, "calendar", "weather", axis = SplitAxis.VERTICAL)
+        assertTrue(added.findLeaf("calendar")!!.hideWhenEmpty)
+        assertFalse(added.findLeaf("weather")!!.hideWhenEmpty)
+
+        // Toggle back off.
+        val off = setHideWhenEmpty(added, "calendar", false)
+        assertFalse(off.findLeaf("calendar")!!.hideWhenEmpty)
+    }
+
+    @Test
+    fun hideWhenEmptyJsonRoundTripOmitsDefaultAndReadsLegacyWithoutKey() {
+        val hu = HeadUnitKey("Mazda Connect", 1700, 640)
+        val tree = DashNode.Split(
+            SplitAxis.HORIZONTAL,
+            listOf(
+                DashNode.Leaf("map", "map", hideWhenEmpty = false),
+                DashNode.Leaf("calendar", "calendar", hideWhenEmpty = true),
+            ),
+            listOf(0.65f, 0.35f),
+        )
+        val json = DashLayoutStore().saveLayout(hu, NamedDashLayout("l1", "Main", tree)).toJson()
+        // Compact: "hide":1 written only for the flagged leaf, not for false.
+        assertTrue(json.contains("\"hide\":1"))
+        assertEquals(1, Regex("\"hide\"").findAll(json).count())
+
+        val restored = DashLayoutStore.fromJson(json).forHeadUnit(hu).activeLayout!!.root
+        assertFalse(restored.findLeaf("map")!!.hideWhenEmpty)
+        assertTrue(restored.findLeaf("calendar")!!.hideWhenEmpty)
+
+        // Old stored JSON without any "hide" key loads cleanly with hideWhenEmpty = false.
+        val legacyJson = """{"v":1,"hus":[{"hu":"Mazda Connect","w":1700,"h":640,"active":"l1","layouts":[{"id":"l1","name":"Old","root":{"t":"l","id":"calendar","c":"calendar"}}]}]}"""
+        val legacy = DashLayoutStore.fromJson(legacyJson).forHeadUnit(hu).activeLayout!!.root
+        assertFalse(legacy.findLeaf("calendar")!!.hideWhenEmpty)
     }
 
     // ---------------------------------------------------------------- helpers

@@ -59,6 +59,11 @@ class CarScreenReachabilityCheckTest {
 
     private val allowlist = listOf(
         Allowed(
+            "src/main/java/net/prototux/aare/ui/car/DashLayoutEditor.kt",
+            "detectDragGestures(",
+            "Touch drag of a layout divider; the same handle is a carClickable the knob grabs, turns and releases (DashEditor.onKey).",
+        ),
+        Allowed(
             "src/main/java/net/prototux/aare/media/VisualizerFullScreen.kt",
             ".clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { hub.exitFullScreen() }",
             "Tap anywhere to close the full-screen visualizer; the knob's press and Back close it through CarRuntime.screenInput/screenBack.",

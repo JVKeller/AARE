@@ -28,6 +28,9 @@ data class PlaybackInfo(
     val sampledAtMs: Long,
 )
 
+/** One track of the playing app's queue. */
+data class MediaQueueItem(val id: Long, val title: String, val subtitle: String, val current: Boolean)
+
 /**
  * Media side of the car: discovery, one connection to the active media app, transport controls,
  * and the full-screen browse/now-playing UI.
@@ -40,6 +43,12 @@ interface MediaHub {
 
     /** The current playback, from the connected app or any active media session. */
     val playback: StateFlow<PlaybackInfo?>
+
+    /** The queue of what [playback] follows, around the current track; empty when the app shares none. */
+    val queue: StateFlow<List<MediaQueueItem>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+
+    /** Plays the queue item [id] of [queue]. */
+    fun skipTo(id: Long) {}
 
     /** Connects to [app] (if not already) and makes it the active one. */
     fun select(app: MediaApp)
@@ -66,6 +75,10 @@ interface MediaHub {
     /** The visualizer behind the dashboard's media card; nothing when it's off. */
     @Composable
     fun CardVisual(modifier: Modifier) {}
+
+    /** The visualizer on its own dashboard card: shown whatever the media card's setting. */
+    @Composable
+    fun DashVisual(modifier: Modifier) {}
 
     /** A media view wants the whole car screen, rail included (the full-screen visualizer): show [FullScreen] over everything. */
     val fullScreen: Boolean get() = false

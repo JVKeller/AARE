@@ -24,6 +24,8 @@ internal enum class EmptyCardPolicy {
     COLLAPSE,
     /** Keep every slot in place so the UI can draw an empty state (also used in edit mode). */
     KEEP,
+    /** Drop only empty cards with [DashNode.Leaf.hideWhenEmpty] set; others keep their slot. */
+    PER_CARD,
 }
 
 /**
@@ -37,11 +39,13 @@ internal sealed interface DashNode {
      * One card slot. [id] stays stable across swaps and resizes so the UI can key composables
      * (keeping the hosted map surface alive) and stays separate from [cardId] so the same card
      * type may appear more than once in a layout. [cardId] is an open string id (`"map"`,
-     * `"media"`, or future card types).
+     * `"media"`, or future card types). When [hideWhenEmpty] is true, [EmptyCardPolicy.PER_CARD]
+     * collapses this slot while it has nothing to show so neighbours take its space.
      */
     data class Leaf(
         val id: String,
         val cardId: String,
+        val hideWhenEmpty: Boolean = false,
     ) : DashNode {
         init {
             require(id.isNotBlank()) { "Leaf id must not be blank" }
@@ -152,16 +156,32 @@ internal const val DEFAULT_GUTTER_DP = 12f
 internal const val DEFAULT_SNAP_THRESHOLD = 0.03f
 
 /** Fallback minimum size for unknown or future card types. */
-internal val DEFAULT_CARD_MIN_SIZE = CardMinSize(minWidth = 140f, minHeight = 100f)
+internal val DEFAULT_CARD_MIN_SIZE = CardMinSize(minWidth = 100f, minHeight = 60f)
 
 /** Sensible defaults for v1 built-in card types; future/unknown card ids use [DEFAULT_CARD_MIN_SIZE]. */
+/**
+ * The floor for showing a saved layout on the car: below it a card can't draw anything useful, and the
+ * dashboard falls back to the automatic layout. Much lower than [DEFAULT_MIN_SIZES], which only guide the
+ * editors (splits, dividers): a swap can put a card in a slot smaller than its minimum, and the user still
+ * wants that layout, not the automatic one.
+ */
+internal val DISPLAY_MIN_SIZES = DashMinSizes(fallback = CardMinSize(minWidth = 64f, minHeight = 40f))
+
 internal val DEFAULT_MIN_SIZES = DashMinSizes(
     byCardId = mapOf(
-        DashCard.MAP.id to CardMinSize(minWidth = 220f, minHeight = 180f),
-        DashCard.MEDIA.id to CardMinSize(minWidth = 180f, minHeight = 100f),
-        DashCard.CALENDAR.id to CardMinSize(minWidth = 180f, minHeight = 110f),
-        DashCard.NOTIFICATION.id to CardMinSize(minWidth = 180f, minHeight = 110f),
-        DashCard.WEATHER.id to CardMinSize(minWidth = 140f, minHeight = 100f),
+        DashCard.MAP.id to CardMinSize(minWidth = 160f, minHeight = 110f),
+        DashCard.MEDIA.id to CardMinSize(minWidth = 140f, minHeight = 80f),
+        DashCard.CALENDAR.id to CardMinSize(minWidth = 120f, minHeight = 70f),
+        DashCard.NOTIFICATION.id to CardMinSize(minWidth = 120f, minHeight = 70f),
+        DashCard.WEATHER.id to CardMinSize(minWidth = 90f, minHeight = 50f),
+        DashCard.HOME.id to CardMinSize(minWidth = 120f, minHeight = 70f),
+        DashCard.TRIP.id to CardMinSize(minWidth = 120f, minHeight = 60f),
+        DashCard.CLOCK.id to CardMinSize(minWidth = 80f, minHeight = 50f),
+        DashCard.PHONE.id to CardMinSize(minWidth = 90f, minHeight = 44f),
+        DashCard.SPEED.id to CardMinSize(minWidth = 70f, minHeight = 50f),
+        DashCard.VISUALIZER.id to CardMinSize(minWidth = 80f, minHeight = 50f),
+        DashCard.VEHICLE.id to CardMinSize(minWidth = 120f, minHeight = 70f),
+        DashCard.QUEUE.id to CardMinSize(minWidth = 130f, minHeight = 80f),
     ),
     fallback = DEFAULT_CARD_MIN_SIZE,
 )
@@ -641,12 +661,23 @@ internal fun removeLeaf(root: DashNode, leafId: String): DashNode {
     return normalizeTree(prune(root) ?: root)
 }
 
-/** Changes the card type displayed in [leafId], keeping its slot position and stable id. */
+/** Changes the card type displayed in [leafId], keeping its slot position, stable id, and flags. */
 internal fun changeCard(root: DashNode, leafId: String, newCardId: String): DashNode {
     if (newCardId.isBlank()) return root
     if (root.findLeaf(leafId) == null) return root
     fun rewrite(node: DashNode): DashNode = when (node) {
         is DashNode.Leaf -> if (node.id == leafId) node.copy(cardId = newCardId) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
+}
+
+/** Sets whether [leafId] collapses when it has nothing to show (neighbours take its space). */
+internal fun setHideWhenEmpty(root: DashNode, leafId: String, hideWhenEmpty: Boolean): DashNode {
+    val current = root.findLeaf(leafId) ?: return root
+    if (current.hideWhenEmpty == hideWhenEmpty) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(hideWhenEmpty = hideWhenEmpty) else node
         is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
     }
     return rewrite(root)
@@ -666,10 +697,10 @@ internal fun nextUniqueLeafId(base: String, usedIds: Set<String>, preferred: Str
 /**
  * Prepares a saved [root] for live display given which card ids currently have content ([hasContent]).
  *
- * With [EmptyCardPolicy.COLLAPSE] (default), empty cards are dropped and their siblings take the
- * space — matching AARE's automatic dashboard — while keeping at least the first leaf if every card
- * is empty so the screen is never blank. Pass [EmptyCardPolicy.KEEP] in edit mode (or if the UI
- * prefers fixed slots with empty-state placeholders).
+ * With [EmptyCardPolicy.COLLAPSE] (default), all empty cards are dropped and their siblings take
+ * the space. With [EmptyCardPolicy.PER_CARD], only empty cards flagged [DashNode.Leaf.hideWhenEmpty]
+ * collapse, while unflagged cards keep their slot. In both modes, at least the first leaf stays if
+ * every card would collapse so the screen is never blank. Pass [EmptyCardPolicy.KEEP] in edit mode.
  */
 internal fun resolveEmptyCards(
     root: DashNode,
@@ -678,7 +709,14 @@ internal fun resolveEmptyCards(
 ): DashNode {
     if (policy == EmptyCardPolicy.KEEP) return root
     fun filter(node: DashNode): DashNode? = when (node) {
-        is DashNode.Leaf -> if (hasContent(node.cardId)) node else null
+        is DashNode.Leaf -> {
+            val keep = when (policy) {
+                EmptyCardPolicy.COLLAPSE -> hasContent(node.cardId)
+                EmptyCardPolicy.PER_CARD -> !node.hideWhenEmpty || hasContent(node.cardId)
+                EmptyCardPolicy.KEEP -> true
+            }
+            if (keep) node else null
+        }
         is DashNode.Split -> {
             val keptChildren = ArrayList<DashNode>(node.children.size)
             val keptWeights = ArrayList<Float>(node.weights.size)
@@ -701,9 +739,10 @@ internal fun resolveEmptyCards(
 }
 
 /**
- * Generates AARE's automatic dashboard tree for a container of [widthDp] x [heightDp] dp, matching
- * the four screen-shape rules in `Dashboard()` (`ui/car/CarShell.kt` lines 390–430) and the card
- * selection rules in `dashboardSlots()` (`ui/car/DashboardOrder.kt`).
+ * AARE's automatic dashboard tree for a container of [widthDp] x [heightDp] dp: the same as the
+ * dashboard draws without a saved layout, from the screen's shape (`dashboardLayout(width, height,
+ * gutter)`) and the card rules of `dashboardLayout(order, slots, mapBig, shown)` in
+ * `ui/car/DashboardOrder.kt`, on card ids so unknown ones work too.
  *
  * Used both for unknown head units / automatic mode and for "Reset to default".
  */
@@ -714,26 +753,42 @@ internal fun defaultDashLayout(
     cardOrder: List<String> = DashCard.DEFAULT.map { it.id },
     isVisible: (String) -> Boolean = { true },
     fallbackCardId: String = DashCard.MAP.id,
+    mapBig: Boolean = false,
 ): DashNode {
     val g = gutterDp.coerceAtLeast(0f)
-    val portrait = heightDp > widthDp * 1.2f && heightDp >= 700f
-    val narrow = !portrait && widthDp < 560f
-    val veryWide = !portrait && !narrow && widthDp > heightDp * 2.1f
-    val maxSlots = if (narrow) 2 else 3
+    val shape = dashboardLayout(widthDp, heightDp, g)
+    val maxSlots = if (shape == DashLayout.NARROW) 2 else 3
+    val order = cardOrder.filter { it.isNotBlank() }.distinct()
+    val map = DashCard.MAP.id
 
-    val cards = cardOrder
-        .filter { it.isNotBlank() && isVisible(it) }
-        .distinct()
-        .take(maxSlots)
-        .ifEmpty { listOf(fallbackCardId) }
+    // The cards in drawing order, the index of the big one, and whether it comes before the others.
+    val cards: List<String>
+    val big: Int
+    val bigFirst: Boolean
+    if (!mapBig || map !in order) {
+        cards = order.filter(isVisible).take(maxSlots).ifEmpty { listOf(fallbackCardId) }
+        big = 0
+        bigFirst = true
+    } else {
+        val others = order.filter { it != map && isVisible(it) }.take(maxSlots - 1).toSet()
+        cards = order.filter { it == map || it in others }
+        big = cards.indexOf(map)
+        bigFirst = order.first() == map
+    }
+    // 0 for the big card, then 1, 2... for the others in order (DashSlots.rank).
+    fun rank(i: Int) = when {
+        i == big -> 0
+        i < big -> i + 1
+        else -> i
+    }
 
     fun leaf(cardId: String) = DashNode.Leaf(id = cardId, cardId = cardId)
     if (cards.size == 1) return leaf(cards[0])
 
-    return when {
-        portrait -> {
-            // CarShell.kt lines 391–402: weights 1.6, 1.0, and a 180 dp third card when present.
-            val weights = if (cards.size == 2) {
+    return when (shape) {
+        DashLayout.PORTRAIT -> {
+            // Stacked: weights 1.6 and 1.0 for the first two, a 180 dp third card when present.
+            val byRank = if (cards.size == 2) {
                 listOf(1.6f, 1f)
             } else {
                 val usable = heightDp - 2f * g
@@ -744,27 +799,82 @@ internal fun defaultDashLayout(
                     listOf(1.6f, 1f, 0.8f)
                 }
             }
-            normalizeTree(DashNode.Split(SplitAxis.VERTICAL, cards.map(::leaf), weights))
+            normalizeTree(DashNode.Split(SplitAxis.VERTICAL, cards.map(::leaf), cards.indices.map { byRank[rank(it)] }))
         }
-        narrow -> {
-            // CarShell.kt lines 403–410: one big card above a 112 dp strip.
+        DashLayout.NARROW -> {
+            // One big card and a 112 dp strip.
             val usable = heightDp - g
-            val weights = if (usable > 112f) listOf(usable - 112f, 112f) else listOf(1f, 0.5f)
-            normalizeTree(DashNode.Split(SplitAxis.VERTICAL, cards.map(::leaf), weights))
+            val byRank = if (usable > 112f) listOf(usable - 112f, 112f) else listOf(1f, 0.5f)
+            normalizeTree(DashNode.Split(SplitAxis.VERTICAL, cards.map(::leaf), cards.indices.map { byRank[rank(it)] }))
         }
-        veryWide -> {
-            // CarShell.kt lines 411–418: up to three cards side by side (1.6 : 1.0 : 0.9).
-            val weights = if (cards.size == 2) listOf(1.6f, 1f) else listOf(1.6f, 1f, 0.9f)
-            normalizeTree(DashNode.Split(SplitAxis.HORIZONTAL, cards.map(::leaf), weights))
+        DashLayout.THREE_COLUMNS -> {
+            // Up to three cards side by side (1.6 : 1.0 : 0.9).
+            val byRank = listOf(BIG_WEIGHT, MEDIA_WEIGHT, THIRD_WEIGHT)
+            normalizeTree(DashNode.Split(SplitAxis.HORIZONTAL, cards.map(::leaf), cards.indices.map { byRank[rank(it)] }))
         }
-        else -> {
-            // CarShell.kt lines 419–430: big card (1.65) beside a column (1.0), stacked 1.3 : 1.0.
-            val right: DashNode = if (cards.size == 2) {
-                leaf(cards[1])
+        DashLayout.BIG_AND_STACKED -> {
+            // The big card (1.65) beside a column (1.0) of the others, stacked 1.3 : 1.0.
+            val rest = cards.filterIndexed { i, _ -> i != big }
+            val column: DashNode = if (rest.size == 1) {
+                leaf(rest[0])
             } else {
-                DashNode.Split(SplitAxis.VERTICAL, listOf(leaf(cards[1]), leaf(cards[2])), listOf(1.3f, 1f))
+                DashNode.Split(SplitAxis.VERTICAL, rest.map(::leaf), listOf(1.3f, 1f))
             }
-            normalizeTree(DashNode.Split(SplitAxis.HORIZONTAL, listOf(leaf(cards[0]), right), listOf(1.65f, 1f)))
+            val bigLeaf = leaf(cards[big])
+            val children = if (bigFirst) listOf(bigLeaf, column) else listOf(column, bigLeaf)
+            val weights = if (bigFirst) listOf(1.65f, 1f) else listOf(1f, 1.65f)
+            normalizeTree(DashNode.Split(SplitAxis.HORIZONTAL, children, weights))
         }
     }
+}
+
+// ---------------------------------------------------------------- minimized cards
+
+/**
+ * Cards that, set to hide when empty, shrink to a strip instead: they always have a little to show
+ * (the phone: battery and signal), the rest only sometimes (the phone: a call).
+ */
+internal val MINIMIZING_CARDS: Set<String> = setOf(DashCard.PHONE.id)
+
+/** A minimized card's size along its split: one line in a column of cards, a narrow column in a row. */
+internal const val MINIMIZED_ROW_DP = 52f
+internal const val MINIMIZED_COLUMN_DP = 110f
+
+/**
+ * Shrinks each leaf in [ids] to a strip ([MINIMIZED_ROW_DP] tall in a vertical split, [MINIMIZED_COLUMN_DP]
+ * wide in a horizontal one), its siblings sharing what it gives up. A leaf that's already smaller, or one
+ * that isn't in a split (the only card), stays as it is.
+ */
+internal fun minimizeLeaves(root: DashNode, ids: Set<String>, widthDp: Float, heightDp: Float, gutterDp: Float = DEFAULT_GUTTER_DP): DashNode {
+    if (ids.isEmpty()) return root
+    val g = gutterDp.coerceAtLeast(0f)
+    fun walk(node: DashNode, w: Float, h: Float): DashNode {
+        if (node !is DashNode.Split) return node
+        val n = node.children.size
+        val span = if (node.axis == SplitAxis.HORIZONTAL) w else h
+        val usable = (span - g * (n - 1)).coerceAtLeast(0f)
+        val sum = node.weights.sum()
+        val shares = node.weights.map { it / sum }.toMutableList()
+        if (usable > 0f) {
+            val strip = (if (node.axis == SplitAxis.VERTICAL) MINIMIZED_ROW_DP else MINIMIZED_COLUMN_DP) / usable
+            val small = node.children.indices.filter { i ->
+                val c = node.children[i]
+                c is DashNode.Leaf && c.id in ids && shares[i] > strip
+            }
+            // Never every card of a split: one has to take the space.
+            if (small.isNotEmpty() && small.size < n) {
+                val freed = small.sumOf { (shares[it] - strip).toDouble() }.toFloat()
+                val others = node.children.indices.filter { it !in small }
+                val othersSum = others.sumOf { shares[it].toDouble() }.toFloat()
+                for (i in small) shares[i] = strip
+                for (i in others) shares[i] += freed * (if (othersSum > 0f) shares[i] / othersSum else 1f / others.size)
+            }
+        }
+        val children = node.children.mapIndexed { i, c ->
+            val along = usable * shares[i]
+            if (node.axis == SplitAxis.HORIZONTAL) walk(c, along, h) else walk(c, w, along)
+        }
+        return node.copy(children = children, weights = shares)
+    }
+    return walk(root, widthDp, heightDp)
 }

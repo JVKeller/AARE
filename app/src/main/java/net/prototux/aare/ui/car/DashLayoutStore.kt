@@ -33,6 +33,12 @@ internal data class HeadUnitLayouts(
     val key: HeadUnitKey,
     val activeLayoutId: String? = null,
     val layouts: List<NamedDashLayout> = emptyList(),
+    /**
+     * The dashboard's own area on that screen (the screen minus the rail and margins), as last drawn
+     * by the car: the phone's editor draws and checks layouts at this size. 0 = not measured yet.
+     */
+    val contentWidthDp: Int = 0,
+    val contentHeightDp: Int = 0,
 ) {
     /** The active saved layout, or null when automatic layout is selected. */
     val activeLayout: NamedDashLayout?
@@ -75,6 +81,9 @@ internal data class DashLayoutStore(
     /** The saved layouts for [key], or an empty [HeadUnitLayouts] if unknown. */
     fun forHeadUnit(key: HeadUnitKey): HeadUnitLayouts = entries[key] ?: HeadUnitLayouts(key)
 
+    /** Whether any head unit has a chosen (non-automatic) layout. */
+    fun hasActiveLayout(): Boolean = entries.values.any { it.activeLayout != null }
+
     /**
      * Records a head unit's negotiated screen size so the phone app can edit layouts for it later
      * even when not connected and before any custom layout has been saved. No-op if already present
@@ -84,6 +93,18 @@ internal data class DashLayoutStore(
         if (key.headUnitName.isBlank() || key.widthDp <= 0 || key.heightDp <= 0) return this
         if (key in entries) return this
         return copy(entries = entries + (key to HeadUnitLayouts(key)))
+    }
+
+    /**
+     * Records the dashboard area last drawn for [key] (remembering the head unit too). Returns this
+     * store unchanged when nothing changed, so the caller can skip saving.
+     */
+    fun rememberContentSize(key: HeadUnitKey, widthDp: Int, heightDp: Int): DashLayoutStore {
+        if (widthDp <= 0 || heightDp <= 0) return this
+        val known = rememberHeadUnit(key)
+        val current = known.entries[key] ?: return this
+        if (current.contentWidthDp == widthDp && current.contentHeightDp == heightDp) return known
+        return known.copy(entries = known.entries + (key to current.copy(contentWidthDp = widthDp, contentHeightDp = heightDp)))
     }
 
     /** Removes a remembered head unit entry and all of its saved layouts. */
@@ -111,7 +132,7 @@ internal data class DashLayoutStore(
             current.layouts + cleanLayout
         }
         val activeId = if (activate) cleanLayout.id else current.activeLayoutId
-        return copy(entries = entries + (key to HeadUnitLayouts(key, activeId, updatedLayouts)))
+        return copy(entries = entries + (key to current.copy(activeLayoutId = activeId, layouts = updatedLayouts)))
     }
 
     /**
@@ -164,9 +185,10 @@ internal data class DashLayoutStore(
         isVisible: (String) -> Boolean = { true },
         isKnownCard: (String) -> Boolean = { true },
         emptyPolicy: EmptyCardPolicy = EmptyCardPolicy.COLLAPSE,
+        mapBig: Boolean = false,
     ): ResolvedDashLayout {
         fun automatic(source: DashLayoutSource) = ResolvedDashLayout(
-            root = defaultDashLayout(containerWidthDp, containerHeightDp, gutterDp, cardOrder, isVisible),
+            root = defaultDashLayout(containerWidthDp, containerHeightDp, gutterDp, cardOrder, isVisible, mapBig = mapBig),
             source = source,
         )
         val saved = entries[key]?.activeLayout ?: return automatic(DashLayoutSource.AUTOMATIC)
@@ -209,6 +231,7 @@ internal data class DashLayoutStore(
                 .put("w", key.widthDp)
                 .put("h", key.heightDp)
                 .put("layouts", layoutsJson)
+            if (entry.contentWidthDp > 0 && entry.contentHeightDp > 0) huObj.put("cw", entry.contentWidthDp).put("ch", entry.contentHeightDp)
             entry.activeLayoutId?.takeIf { id -> entry.layouts.any { it.id == id } }?.let {
                 huObj.put("active", it)
             }
@@ -223,6 +246,7 @@ internal data class DashLayoutStore(
     companion object {
         internal const val FORMAT_VERSION = 1
         private const val MAX_TREE_DEPTH = 32
+        private const val MAX_WEIGHT = 1_000_000f
 
         /**
          * Parses a JSON string produced by [toJson]. Never throws: garbage, corrupt entries, and
@@ -258,7 +282,8 @@ internal data class DashLayoutStore(
                 val rawActive = huObj.optNonBlankString("active")
                 val validActive = rawActive?.takeIf { id -> layouts.any { it.id == id } }
                 val key = HeadUnitKey(huName, w, h)
-                entries[key] = HeadUnitLayouts(key, validActive, layouts)
+                entries[key] = HeadUnitLayouts(key, validActive, layouts,
+                    contentWidthDp = huObj.optPositiveInt("cw") ?: 0, contentHeightDp = huObj.optPositiveInt("ch") ?: 0)
             }
             return DashLayoutStore(entries)
         }
@@ -268,6 +293,7 @@ internal data class DashLayoutStore(
                 .put("t", "l")
                 .put("id", node.id)
                 .put("c", node.cardId)
+                .apply { if (node.hideWhenEmpty) put("hide", 1) }
             is DashNode.Split -> {
                 val weights = JSONArray()
                 for (w in node.weights) {
@@ -289,7 +315,12 @@ internal data class DashLayoutStore(
                 "l" -> {
                     val cardId = obj.optNonBlankString("c") ?: return null
                     val id = obj.optNonBlankString("id") ?: cardId
-                    DashNode.Leaf(id = id, cardId = cardId)
+                    val hide = when (val v = obj.opt("hide")) {
+                        is Boolean -> v
+                        is Number -> v.toInt() != 0
+                        else -> false
+                    }
+                    DashNode.Leaf(id = id, cardId = cardId, hideWhenEmpty = hide)
                 }
                 "h", "v" -> {
                     val axis = if (obj.optString("t") == "h") SplitAxis.HORIZONTAL else SplitAxis.VERTICAL
@@ -302,7 +333,8 @@ internal data class DashLayoutStore(
                         val cObj = cArr.optJSONObject(i) ?: return null
                         val child = decodeNode(cObj, depth + 1) ?: return null
                         val w = (wArr.opt(i) as? Number)?.toFloat() ?: return null
-                        if (!w.isFinite() || w <= 0f) return null
+                        // Weights are shares; a huge one would make the sum infinite and the sizes NaN.
+                        if (!w.isFinite() || w <= 0f || w > MAX_WEIGHT) return null
                         children.add(child)
                         weights.add(w)
                     }
