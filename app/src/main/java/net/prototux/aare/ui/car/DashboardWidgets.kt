@@ -1,5 +1,6 @@
 package net.prototux.aare.ui.car
 
+import androidx.compose.ui.unit.sp
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
@@ -79,11 +80,19 @@ internal fun WeatherChip(weather: Weather?) {
 
 /** The weather as a dashboard card: the sky and the temperature, big. */
 @Composable
-internal fun WeatherCard(weather: Weather) {
-    Row(Modifier.fillMaxSize().padding(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        Icon(weatherIcon(weather), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(72.dp))
-        Spacer(Modifier.width(16.dp))
-        Text("${weather.temperature}${weather.unit}", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface)
+internal fun WeatherCard(weather: Weather) = BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+    // The icon and the temperature grow with the card: side by side when it's wide, stacked when it's tall.
+    val tall = maxHeight > maxWidth * 0.9f
+    val s = if (tall) cardScale(maxWidth, maxHeight, 160f, 200f, hi = 2.2f) else cardScale(maxWidth, maxHeight, 240f, 110f, hi = 2.2f)
+    val icon: @Composable () -> Unit = { Icon(weatherIcon(weather), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((56 * s).dp)) }
+    val temp: @Composable () -> Unit = {
+        FitText("${weather.temperature}${weather.unit}", MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface,
+            maxSize = (36 * s).sp, minSize = 14.sp)
+    }
+    if (tall) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { icon(); Spacer(Modifier.height(6.dp)); temp() }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) { icon(); Spacer(Modifier.width((12 * s).dp)); temp() }
     }
 }
 
@@ -154,11 +163,14 @@ internal fun CalendarCard(event: NextEvent, onNavigate: (String) -> Unit, modifi
     val context = LocalContext.current
     val time = whenLabel ?: if (event.allDay) stringResource(R.string.dash_event_today) else DateFormat.getTimeFormat(context).format(event.startMs)
     // The dismiss button also gives the knob somewhere to land when there's no place to navigate to.
-    Column(modifier.padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.Center) {
+    BoxWithConstraints(modifier) {
+    val narrow = maxWidth < 220.dp
+    Column(Modifier.fillMaxSize().padding(start = if (narrow) 14.dp else 24.dp, end = if (narrow) 4.dp else 12.dp, top = 12.dp, bottom = if (narrow) 14.dp else 24.dp),
+        verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Event, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(10.dp))
-            Text(time, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.Event, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(if (narrow) 20.dp else 24.dp))
+            Spacer(Modifier.width(if (narrow) 6.dp else 10.dp))
+            FitText(time, MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f), minSize = 10.sp)
             if (onDismiss != null) {
                 Box(Modifier.size(48.dp).clip(CircleShape).carClickable(CircleShape, onClick = onDismiss), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Close, stringResource(R.string.common_dismiss), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -166,7 +178,7 @@ internal fun CalendarCard(event: NextEvent, onNavigate: (String) -> Unit, modifi
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(event.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        FitText(event.title, MaterialTheme.typography.titleMedium, maxLines = 2, minSize = 12.sp)
         if (event.location.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             Row(
@@ -176,10 +188,10 @@ internal fun CalendarCard(event: NextEvent, onNavigate: (String) -> Unit, modifi
             ) {
                 Icon(Icons.Rounded.Navigation, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(event.location, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FitText(event.location, MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer, minSize = 10.sp)
             }
         }
+    }
     }
 }
 

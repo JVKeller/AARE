@@ -73,4 +73,11 @@ private val DashCard.label: Int
         DashCard.NOTIFICATION -> R.string.dash_card_notification
         DashCard.WEATHER -> R.string.dash_card_weather
         DashCard.HOME -> R.string.dash_card_home
+        DashCard.TRIP -> R.string.dash_card_trip
+        DashCard.CLOCK -> R.string.dash_card_clock
+        DashCard.PHONE -> R.string.dash_card_phone
+        DashCard.SPEED -> R.string.dash_card_speed
+        DashCard.VISUALIZER -> R.string.dash_card_visualizer
+        DashCard.VEHICLE -> R.string.dash_card_vehicle
+        DashCard.QUEUE -> R.string.dash_card_queue
     }

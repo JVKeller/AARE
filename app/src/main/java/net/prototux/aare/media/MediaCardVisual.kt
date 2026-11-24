@@ -9,13 +9,15 @@ import androidx.compose.ui.Modifier
 /**
  * The visualizer behind the dashboard's media card: mono, set up like the others.
  * Runs only while it's on screen and the music plays (leaving the dashboard stops it).
+ * [ownCard]: the dashboard's visualizer card, not the media card's backdrop.
  */
 @Composable
-internal fun MediaCardVisual(hub: DefaultMediaHub, modifier: Modifier) {
+internal fun MediaCardVisual(hub: DefaultMediaHub, modifier: Modifier, ownCard: Boolean = false) {
     val settings = hub.settings
     @Suppress("UNUSED_EXPRESSION") hub.visualSettings // recompose when they change
-    val visual = NowPlayingVisuals.byId(settings.nowPlayingVisual) ?: return
-    if (!settings.visualizerOnCard) return
+    // The visualizer card shows one even with the now-playing visual turned off.
+    val visual = NowPlayingVisuals.byId(settings.nowPlayingVisual) ?: (if (ownCard) NowPlayingVisuals.all.first() else return)
+    if (!ownCard && !settings.visualizerOnCard) return
     val playback by hub.playback.collectAsState()
     BoxWithConstraints(modifier) {
         val frames = rememberSpectrumFrames(

@@ -52,6 +52,9 @@ class DefaultMediaHub(context: Context, scope: CoroutineScope) : MediaHub {
 
     private val _current = MutableStateFlow<PlaybackSource?>(null)
     private val _playback = MutableStateFlow<PlaybackInfo?>(null)
+    private val _queue = MutableStateFlow<List<QueueEntry>>(emptyList())
+    private val _publicQueue = MutableStateFlow<List<MediaQueueItem>>(emptyList())
+    override val queue: StateFlow<List<MediaQueueItem>> = _publicQueue.asStateFlow()
 
     override val apps: StateFlow<List<MediaApp>> = discovery.apps
 
@@ -81,6 +84,11 @@ class DefaultMediaHub(context: Context, scope: CoroutineScope) : MediaHub {
             val pick = all.firstOrNull { it.first.key == key }
             _current.value = pick?.first
             _playback.value = pick?.second?.info
+            val q = pick?.second?.queue.orEmpty()
+            if (q != _queue.value) {
+                _queue.value = q
+                _publicQueue.value = q.map { MediaQueueItem(it.id, it.title, it.subtitle, it.current) }
+            }
         }
     }
 
@@ -122,6 +130,11 @@ class DefaultMediaHub(context: Context, scope: CoroutineScope) : MediaHub {
         target()?.pause()
     }
 
+    override fun skipTo(id: Long) {
+        val entry = _queue.value.firstOrNull { it.id == id } ?: return
+        _current.value?.skipTo(entry)
+    }
+
     @Composable
     override fun Screen(app: MediaApp, driving: Boolean, modifier: Modifier, onShowVideo: (() -> Unit)?) =
         MediaAppScreen(this, app, driving, modifier, onShowVideo)
@@ -144,6 +157,9 @@ class DefaultMediaHub(context: Context, scope: CoroutineScope) : MediaHub {
 
     @Composable
     override fun CardVisual(modifier: Modifier) = MediaCardVisual(this, modifier)
+
+    @Composable
+    override fun DashVisual(modifier: Modifier) = MediaCardVisual(this, modifier, ownCard = true)
 
     @Composable
     override fun FullScreen(driving: Boolean, modifier: Modifier) = VisualizerFullScreen(this, driving, modifier)
