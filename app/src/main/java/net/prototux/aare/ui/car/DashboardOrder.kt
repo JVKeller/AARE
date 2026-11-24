@@ -115,3 +115,14 @@ internal const val THIRD_WEIGHT = 0.9f
 private const val MIN_SIDE_CARD_WIDTH = 280f
 /** Narrowest card width over its height: below this, the cards are tall slivers. */
 private const val MIN_SIDE_CARD_RATIO = 0.6f
+
+/**
+ * This saved order with the item at [index] of the [shown] ones moved [by] places. Items not shown
+ * now (hidden, uninstalled) keep their slots, so one coming back is where it was: the shown ones
+ * fill their old slots in the new order, new ones go at the end.
+ */
+internal fun <T> List<T>.movedAmong(shown: List<T>, index: Int, by: Int): List<T> {
+    val queue = ArrayDeque(shown.movedBy(index, by))
+    val set = shown.toSet()
+    return mapNotNull { if (it in set) queue.removeFirstOrNull() else it } + queue
+}

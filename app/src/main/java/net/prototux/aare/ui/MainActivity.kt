@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -40,12 +41,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,8 +54,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -117,36 +118,37 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import net.prototux.aare.ui.car.styleSwatch
-import net.prototux.aare.ui.car.Swatch
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import net.prototux.aare.ui.car.railGapDp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
+import java.text.DateFormat
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.prototux.aare.BuildConfig
 import net.prototux.aare.DiagLog
 import net.prototux.aare.KnownHeadUnits
 import net.prototux.aare.R
 import net.prototux.aare.SessionAapLog
 import net.prototux.aare.Settings
 import net.prototux.aare.SettingsBackup
-import net.prototux.aare.BuildConfig
 import net.prototux.aare.UpdateChecker
 import net.prototux.aare.audio.CaptureMethod
 import net.prototux.aare.audio.CaptureMethods
 import net.prototux.aare.audio.CarMicForApps
+import net.prototux.aare.car.CarData
 import net.prototux.aare.car.CarKeyAction
 import net.prototux.aare.car.DrivingMode
 import net.prototux.aare.car.PhoneLocationFeed
@@ -155,6 +157,7 @@ import net.prototux.aare.car.QuirkSettings
 import net.prototux.aare.cert.CertificateDownload
 import net.prototux.aare.cert.CertificateStore
 import net.prototux.aare.cert.CertificateUpdates
+import net.prototux.aare.home.HomeStore
 import net.prototux.aare.host.AndroidAutoApps
 import net.prototux.aare.host.AssistantApp
 import net.prototux.aare.host.Assistants
@@ -163,34 +166,34 @@ import net.prototux.aare.host.CarAppInfo
 import net.prototux.aare.host.CarRuntime
 import net.prototux.aare.host.PhoneApp
 import net.prototux.aare.host.UnsupportedCarApp
-import net.prototux.aare.mirror.MirrorTouchService
-import androidx.core.graphics.drawable.toBitmap
 import net.prototux.aare.launch.AppLauncher
 import net.prototux.aare.launch.StandaloneDrivingRule
 import net.prototux.aare.launch.effectiveDrivingRule
 import net.prototux.aare.launch.isNavigationApp
-import net.prototux.aare.car.CarData
+import net.prototux.aare.mirror.MirrorTouchService
 import net.prototux.aare.service.ProjectionService
-import net.prototux.aare.home.HomeStore
-import net.prototux.aare.transport.wireless.CarCompanion
-import net.prototux.aare.transport.wireless.HandshakeChoice
 import net.prototux.aare.setup.SetupPermissions
 import net.prototux.aare.setup.ShizukuSetup
 import net.prototux.aare.setup.ShizukuSetupClient
+import net.prototux.aare.transport.wireless.CarCompanion
+import net.prototux.aare.transport.wireless.HandshakeChoice
 import net.prototux.aare.ui.car.DashCard
-import net.prototux.aare.ui.car.dtcText
 import net.prototux.aare.ui.car.DashboardCardsEditor
 import net.prototux.aare.ui.car.RailWidget
 import net.prototux.aare.ui.car.RailWidgetsEditor
 import net.prototux.aare.ui.car.StyleChoices
+import net.prototux.aare.ui.car.Swatch
 import net.prototux.aare.ui.car.WALLPAPER_NAMES
+import net.prototux.aare.ui.car.dtcText
+import net.prototux.aare.ui.car.launchedCandidates
+import net.prototux.aare.ui.car.movedAmong
 import net.prototux.aare.ui.car.movedBy
+import net.prototux.aare.ui.car.railGapDp
+import net.prototux.aare.ui.car.styleSwatch
 import net.prototux.aare.ui.car.withKey
 import net.prototux.aare.ui.theme.CarTextSize
 import net.prototux.aare.ui.theme.PhoneTheme
 import rikka.shizuku.Shizuku
-import java.text.DateFormat
-import kotlin.math.roundToInt
 
 /** The phone side: what's connected, what's set up, and the settings. */
 class MainActivity : ComponentActivity() {
@@ -913,6 +916,7 @@ private fun MessageSettings(settings: Settings, refresh: Int) {
     var aloud by remember { mutableStateOf(settings.readMessagesAloud) }
     var dnd by remember { mutableStateOf(settings.dndWhileDriving) }
     var autoReply by remember { mutableStateOf(settings.autoReply) }
+    var voiceReply by remember { mutableStateOf(settings.voiceReply) }
     var replyText by remember { mutableStateOf(settings.autoReplyText) }
     @Suppress("UNUSED_EXPRESSION") refresh
     val access = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
@@ -940,6 +944,9 @@ private fun MessageSettings(settings: Settings, refresh: Int) {
         }
         if (autoReply) OutlinedTextField(replyText, { replyText = it; settings.autoReplyText = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
             label = { Text(stringResource(R.string.msg_autoreply_field_label)) }, singleLine = true)
+        Toggle(stringResource(R.string.msg_toggle_voice_reply_title), stringResource(R.string.msg_toggle_voice_reply_subtitle), voiceReply) {
+            voiceReply = it; settings.voiceReply = it
+        }
     }
     }
 }
@@ -1451,7 +1458,7 @@ internal fun Choices(title: String, options: List<Pair<String, String>>, selecte
 // ---------------------------------------------------------------- apps
 
 /** Everything the car's launcher lists, as it groups it. */
-private class LauncherLists(val carApps: List<CarAppInfo>, val media: List<PhoneApp>, val messaging: List<PhoneApp>)
+private class LauncherLists(val carApps: List<CarAppInfo>, val media: List<PhoneApp>, val messaging: List<PhoneApp>, val launched: List<LaunchableApp>)
 
 @Composable
 private fun AppsCard(settings: Settings) {
@@ -1472,7 +1479,14 @@ private fun AppsCard(settings: Settings) {
         }
     }
     // Same rules as the car's launcher (CarRuntime.applyApps): an app with a car app shows once, as that.
-    val lists by produceState<LauncherLists?>(null) {
+    // The launched phone apps are picked further down the page: loaded again when that changes.
+    var picks by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "standalone_apps" || key == "standalone_app_pkgs") picks++ }
+        settings.registerListener(listener)
+        onDispose { settings.unregisterListener(listener) }
+    }
+    val lists by produceState<LauncherLists?>(null, picks) {
         value = withContext(Dispatchers.IO) {
             val car = CarAppCatalog.query(ctx)
             val carPkgs = car.mapTo(HashSet()) { it.packageName }
@@ -1480,7 +1494,10 @@ private fun AppsCard(settings: Settings) {
             val messagingOnly = AndroidAutoApps.messagingOnly(messaging)
             val media = AndroidAutoApps.mediaApps(ctx).filter { it.packageName !in carPkgs && it.packageName !in messagingOnly }
             val shown = carPkgs + media.map { it.packageName }
-            LauncherLists(car, media, messaging.filter { it.packageName !in shown })
+            val messages = messaging.filter { it.packageName !in shown }
+            val launched = launchedCandidates(settings.standaloneApps && AppLauncher.available(ctx), settings.standaloneAppPackages,
+                shown + messages.map { it.packageName })
+            LauncherLists(car, media, messages, if (launched.isEmpty()) emptyList() else launchableApps(ctx).filter { it.pkg in launched })
         }
     }
     fun toggle(pkg: String, visible: Boolean) {
@@ -1559,9 +1576,13 @@ private fun AppsCard(settings: Settings) {
 /** Signing in to a Jellyfin server for the car's Videos app. The password is sent once and not kept. */
 @Composable
 private fun JellyfinSettings(settings: Settings) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var account by remember { mutableStateOf(net.prototux.aare.player.JellyfinAccount.load(settings)) }
-    var server by remember { mutableStateOf(settings.jellyfinServer ?: "") }
+    var server by remember {
+        mutableStateOf(settings.jellyfinServer?.ifBlank { null } ?: net.prototux.aare.player.JellyfinClient.DEFAULT_SERVER)
+    }
+    var allowLanHttp by remember { mutableStateOf(settings.jellyfinAllowLanHttp) }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1576,6 +1597,17 @@ private fun JellyfinSettings(settings: Settings) {
                 DiagLog.add("jellyfin: signed out")
                 account = null
             }) { Text(stringResource(R.string.jellyfin_sign_out)) }
+            if (a.server.startsWith("http://", ignoreCase = true)) {
+                Toggle(
+                    stringResource(R.string.jellyfin_http_lan_title),
+                    stringResource(R.string.jellyfin_http_lan_subtitle),
+                    allowLanHttp,
+                ) {
+                    allowLanHttp = it
+                    settings.jellyfinAllowLanHttp = it
+                    account = net.prototux.aare.player.JellyfinAccount.load(settings)
+                }
+            }
             var maxKbps by remember { mutableIntStateOf(settings.jellyfinMaxKbps) }
             Choices(stringResource(R.string.jellyfin_quality_title), listOf(0, 8_000, 4_000, 2_000).map {
                 "$it" to if (it == 0) stringResource(R.string.jellyfin_quality_original) else "${it / 1000} Mbps"
@@ -1587,9 +1619,15 @@ private fun JellyfinSettings(settings: Settings) {
         OutlinedTextField(value = server, onValueChange = { server = it }, label = { Text(stringResource(R.string.jellyfin_server_label)) },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri))
-        if (server.trim().startsWith("http://") || (server.isNotBlank() && "://" !in server)) {
-            Text(stringResource(R.string.jellyfin_cleartext_warning), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        val refusal = net.prototux.aare.player.JellyfinClient.plainHttpRefusal(server, allowLanHttp)
+        if (refusal != null) {
+            Text(refusal.userMessage(ctx), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
+        Toggle(
+            stringResource(R.string.jellyfin_http_lan_title),
+            stringResource(R.string.jellyfin_http_lan_subtitle),
+            allowLanHttp,
+        ) { allowLanHttp = it; settings.jellyfinAllowLanHttp = it }
         OutlinedTextField(value = user, onValueChange = { user = it }, label = { Text(stringResource(R.string.jellyfin_user_label)) },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(stringResource(R.string.jellyfin_password_label)) },
@@ -1597,12 +1635,13 @@ private fun JellyfinSettings(settings: Settings) {
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password))
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        androidx.compose.material3.Button(enabled = !busy && server.isNotBlank() && user.isNotBlank(), onClick = {
+        val serverOk = net.prototux.aare.player.JellyfinClient.hasValidServer(server) && refusal == null
+        androidx.compose.material3.Button(enabled = !busy && serverOk && user.isNotBlank(), onClick = {
             busy = true; error = null
-            val s = server; val u = user; val p = password
+            val s = server; val u = user; val p = password; val lan = allowLanHttp
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    runCatching { net.prototux.aare.player.JellyfinClient.signIn(s, u, p, settings.instanceId) }
+                    runCatching { net.prototux.aare.player.JellyfinClient.signIn(s, u, p, settings.instanceId, lan) }
                 }
                 busy = false
                 result.onSuccess {
@@ -1612,7 +1651,7 @@ private fun JellyfinSettings(settings: Settings) {
                     account = it
                 }.onFailure {
                     // The message never holds the password or the token (JellyfinClient).
-                    error = it.message ?: it.javaClass.simpleName
+                    error = (it as? net.prototux.aare.player.PlainHttpRefused)?.userMessage(ctx) ?: it.message ?: it.javaClass.simpleName
                     DiagLog.add("jellyfin: sign-in failed: $error")
                 }
             }
@@ -1632,6 +1671,7 @@ private fun launcherCandidates(l: LauncherLists, hidden: Set<String>, phoneScree
         l.carApps.forEach { add(Triple(it.packageName, it.label, it.icon)) }
         l.media.forEach { add(Triple(it.packageName, it.label, it.icon)) }
         l.messaging.forEach { add(Triple(it.packageName, it.label, it.icon)) }
+        l.launched.forEach { add(Triple(it.pkg, it.label, it.icon)) }
     }.filter { it.first !in hidden } + listOfNotNull(
         if (CarRuntime.PHONE_ID !in hidden) Triple(CarRuntime.PHONE_ID, stringResource(R.string.setup_app_entry_phone), null) else null,
         // Settings is always in the car's list (never hidden): always in this order too.
@@ -1644,7 +1684,7 @@ private fun launcherCandidates(l: LauncherLists, hidden: Set<String>, phoneScree
     )
 }
 
-/** The order of the car's app list: the visible apps, with up and down buttons. */
+/** The order of the car's app list: the visible apps, sorted by dragging. */
 @Composable
 private fun AppOrder(settings: Settings, l: LauncherLists, hidden: Set<String>, phoneScreen: Boolean, browser: Boolean, videos: Boolean) {
     val all = launcherCandidates(l, hidden, phoneScreen, browser, videos)
@@ -1652,33 +1692,25 @@ private fun AppOrder(settings: Settings, l: LauncherLists, hidden: Set<String>, 
     val index = order.withIndex().associate { (i, k) -> k to i }
     val sorted = all.sortedWith(compareBy({ index[it.first] ?: Int.MAX_VALUE }, { it.second.lowercase() }))
     fun move(i: Int, by: Int) {
-        val keys = sorted.map { it.first }.toMutableList()
-        val j = (i + by).coerceIn(0, keys.lastIndex)
-        keys.add(j, keys.removeAt(i))
-        // Hidden apps keep their saved slots, so showing one again puts it back where it was:
-        // the shown keys fill their old slots in the new order, new ones go at the end.
-        val queue = ArrayDeque(keys)
-        val shown = keys.toSet()
-        val merged = order.mapNotNull { if (it in shown) queue.removeFirstOrNull() else it } + queue
+        val merged = order.movedAmong(sorted.map { it.first }, i, by)
         order = merged; settings.appOrder = merged
     }
     Section(stringResource(R.string.setup_section_app_order)) {
-        sorted.forEachIndexed { i, (_, label, icon) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val drag = remember { RowDrag() }
+        sorted.forEachIndexed { i, (key, label, icon) -> key(key) {
+            SortableRow(key, i, sorted.size, drag, Modifier.padding(vertical = 4.dp), move = { move(i, it) }) {
                 if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(32.dp).clip(CircleShape))
                 else Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer))
                 Spacer(Modifier.width(12.dp))
                 Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { move(i, -1) }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.common_up)) }
-                IconButton(onClick = { move(i, 1) }, enabled = i < sorted.lastIndex) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.common_down)) }
             }
-        }
+        } }
     }
 }
 
 /**
  * The rail's own, shorter app list, picked on the phone: a switch per candidate (the same ones the
- * launcher order lists) to put it on the rail, and up/down to order the chosen ones. Nothing chosen
+ * launcher order lists) to put it on the rail, and dragging to order the chosen ones. Nothing chosen
  * (the default): the rail keeps its built-in set (today's behaviour) — see CarShell.RailContent.
  */
 @Composable
@@ -1709,22 +1741,21 @@ private fun RailAppsSection(settings: Settings, l: LauncherLists, hidden: Set<St
             TextButton(onClick = { setSpacing(null) }, enabled = spacing != null) { Text(stringResource(R.string.setup_rail_spacing_reset)) }
         }
         Spacer(Modifier.height(8.dp))
-        sorted.forEach { (key, label, icon) ->
-            val i = chosen.indexOf(key)
+        val drag = remember { RowDrag() }
+        val shownChosen = sorted.map { it.first }.filter { it in chosenIndex }
+        sorted.forEach { (key, label, icon) -> key(key) {
+            val i = shownChosen.indexOf(key)
             val on = i >= 0
-            Row(Modifier.fillMaxWidth().clickable { setChosen(chosen.withKey(key, !on)) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            SortableRow(key, i, shownChosen.size, drag, Modifier.clickable { setChosen(chosen.withKey(key, !on)) }.padding(vertical = 4.dp),
+                sortable = on, move = { setChosen(chosen.movedAmong(shownChosen, i, it)) }) {
                 Switch(checked = on, onCheckedChange = { setChosen(chosen.withKey(key, it)) })
                 Spacer(Modifier.width(12.dp))
                 if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(32.dp).clip(CircleShape))
                 else Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer))
                 Spacer(Modifier.width(12.dp))
                 Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                if (on) {
-                    IconButton(onClick = { setChosen(chosen.movedBy(i, -1)) }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.common_up)) }
-                    IconButton(onClick = { setChosen(chosen.movedBy(i, 1)) }, enabled = i < chosen.lastIndex) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.common_down)) }
-                }
             }
-        }
+        } }
     }
 }
 
@@ -2258,6 +2289,9 @@ private fun CarQuirkRows(car: String, known: KnownHeadUnits) {
     }
     QuirkRow(stringResource(R.string.quirks_mic_setup_title), stringResource(R.string.quirks_mic_setup_subtitle), q.micSetup, on, off) {
         set(q.copy(micSetup = it))
+    }
+    QuirkRow(stringResource(R.string.quirks_video_headers_once_title), stringResource(R.string.quirks_video_headers_once_subtitle), q.videoHeadersOnce, on, off) {
+        set(q.copy(videoHeadersOnce = it))
     }
 }
 

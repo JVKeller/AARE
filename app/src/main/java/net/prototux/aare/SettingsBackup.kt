@@ -74,6 +74,7 @@ object SettingsBackup {
         "auto_reply" to Type.BOOLEAN,
         "auto_reply_text" to Type.STRING,
         "read_messages" to Type.BOOLEAN,
+        "voice_reply" to Type.BOOLEAN,
         "last_nav" to Type.STRING,
         "last_media" to Type.STRING,
         "app_order" to Type.STRING,
@@ -140,6 +141,7 @@ object SettingsBackup {
         "companion_wifi_shizuku",
         "standalone_driving_rules", // which phone apps show while driving
         "cert_auto_update", // a daily request to a third-party repository, replacing the certificate
+        "jellyfin_allow_lan_http", // plain http:// to the Jellyfin server: switched on by hand
     )
 
     /**
