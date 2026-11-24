@@ -102,7 +102,7 @@ internal fun CarUiState.guiding(): Boolean = trip?.steps?.isNotEmpty() == true |
 @Composable
 internal fun TripCard(state: CarUiState, actions: CarActions, compact: Boolean, modifier: Modifier) {
     val nav = state.app(state.activeNavAppId)
-    Card(modifier, onClick = nav?.let { { actions.openApp(it) } }) {
+    Card(modifier, onClick = nav?.let { { actions.openApp(it) } }, controls = false) {
         val trip = state.trip
         val step = trip?.steps?.firstOrNull()
         val phone = state.phoneGuidance
@@ -202,7 +202,7 @@ internal fun TripCard(state: CarUiState, actions: CarActions, compact: Boolean, 
 
 /** The time, large, in the theme's font, with the date under it. */
 @Composable
-internal fun ClockCard(modifier: Modifier) = Card(modifier) {
+internal fun ClockCard(modifier: Modifier) = Card(modifier, controls = false) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -240,7 +240,7 @@ internal fun PhoneCard(state: CarUiState, actions: CarActions, modifier: Modifie
     val call = state.call
     val phoneApp = state.apps.firstOrNull { it.kind == CarAppKind.PHONE }
     val colors = LocalCarColors.current
-    Card(modifier, onClick = phoneApp?.let { { actions.openApp(it) } }) {
+    Card(modifier, onClick = phoneApp?.let { { actions.openApp(it) } }, controls = call != null) {
         BoxWithConstraints(Modifier.fillMaxSize().let { if (call != null) it.background(colors.accept.copy(alpha = 0.18f)) else it }.padding(horizontal = 16.dp, vertical = 8.dp)) {
             val small = maxHeight < 150.dp
             if (call != null) {
@@ -321,7 +321,7 @@ internal fun PhoneCard(state: CarUiState, actions: CarActions, modifier: Modifie
 
 /** The car's speed, large, in mph or km/h. */
 @Composable
-internal fun SpeedCard(car: CarData.State, modifier: Modifier) = Card(modifier) {
+internal fun SpeedCard(car: CarData.State, modifier: Modifier) = Card(modifier, controls = false) {
     val mps = car.speed?.value?.metersPerSecond
     val miles = usesMiles()
     BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
@@ -357,7 +357,7 @@ internal fun VisualizerCard(state: CarUiState, actions: CarActions, modifier: Mo
 
 /** What the car reports about itself (fuel, range, odometer, tyres, doors…): only what it sends. */
 @Composable
-internal fun VehicleCard(car: CarData.State, modifier: Modifier) = Card(modifier) {
+internal fun VehicleCard(car: CarData.State, modifier: Modifier) = Card(modifier, controls = false) {
     val miles = usesMiles()
     fun dist(km: Float) = if (miles) "%.0f mi".format(km * 0.621371f) else "%.0f km".format(km)
     fun temp(c: Float) = if (miles) "%.0f °F".format(c * 9 / 5 + 32) else "%.0f °C".format(c)
@@ -438,7 +438,7 @@ internal fun cardScale(w: Dp, h: Dp, refW: Float, refH: Float, lo: Float = 0.6f,
  * current track (it scrolls back to it when the song changes); the knob walks the rows.
  */
 @Composable
-internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifier) = Card(modifier) {
+internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifier) = Card(modifier, controls = state.mediaQueue.any { !it.current }) {
     val queue = state.mediaQueue
     if (queue.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {

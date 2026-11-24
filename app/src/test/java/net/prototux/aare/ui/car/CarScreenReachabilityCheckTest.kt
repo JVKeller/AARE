@@ -70,8 +70,8 @@ class CarScreenReachabilityCheckTest {
         ),
         Allowed(
             "src/main/java/net/prototux/aare/ui/car/CarFocus.kt",
-            "carFocusHighlight(shape).clickable(enabled = enabled, onClick = onClick)",
-            "carClickable's own implementation: the one .clickable car-screen code should route through.",
+            "ring.clickable(enabled = enabled, onClick = onClick)",
+            "carClickable's own implementation (ring = the focus highlight, or none for a dashboard card that glows instead): the one .clickable car-screen code should route through.",
         ),
         Allowed(
             "src/main/java/net/prototux/aare/ui/car/CarFocus.kt",

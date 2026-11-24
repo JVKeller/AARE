@@ -59,6 +59,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
@@ -654,7 +660,7 @@ private fun DashSlot(
                 LatestNotification(latest, state.drivingRestricted)
             }
         }
-        DashCard.WEATHER -> state.weather?.let { weather -> Card(modifier) { WeatherCard(weather) } }
+        DashCard.WEATHER -> state.weather?.let { weather -> Card(modifier, controls = false) { WeatherCard(weather) } }
         DashCard.HOME -> if (!state.home.isEmpty) Card(modifier) {
             HomeCard(state.home, actions, compact, onOpen = { state.apps.firstOrNull { it.kind == CarAppKind.HOME }?.let(actions::openApp) })
         }
@@ -676,7 +682,7 @@ internal val LocalDashEditing = staticCompositionLocalOf { false }
  * moved; and on a saved layout where every card is empty, so the dashboard isn't blank.
  */
 @Composable
-private fun EmptyCard(cardId: String, modifier: Modifier) = Card(modifier) {
+private fun EmptyCard(cardId: String, modifier: Modifier) = Card(modifier, controls = false) {
     // Some cards say why they're empty; the rest say there's nothing now.
     val message = when (cardId) {
         DashCard.VEHICLE.id -> R.string.dash_vehicle_none
@@ -691,20 +697,54 @@ private fun EmptyCard(cardId: String, modifier: Modifier) = Card(modifier) {
     }
 }
 
+/**
+ * A dashboard card. Each card is its own pane for the knob: turning stays in it, tilting moves to
+ * the next card. With a knob, the card the knob lands on glows for [CARD_GLOW_MS], then the ring
+ * of the item it's on inside takes over (the next turn or tilt ends the glow at once); a card that
+ * is one item (a tap opens an app) or has nothing to press ([controls] false: clock, weather...)
+ * shows only the glow, so it never keeps an outline after the knob has looked at it. Without a
+ * knob (touch, D-pad) a clickable card keeps the usual focus ring and the rest can't take focus.
+ */
 @Composable
-internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: Boolean = true, content: @Composable () -> Unit) {
     val r = LocalCarDimens.current.cardRadius
+    val shape = RoundedCornerShape(r)
     val border = LocalCarTheme.current.cardBorder
-    Box(
-        // Each card is its own pane for the knob: turning stays in it, tilting moves to the next card.
-        modifier
-            // Not in the layout editor: its own pane holds the cards' controls.
-            .let { if (LocalDashEditing.current) it else it.rotaryArea() }
-            .clip(RoundedCornerShape(r))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .let { if (border > 0.dp) it.border(border, MaterialTheme.colorScheme.outline, RoundedCornerShape(r)) else it }
-            .carClickable(RoundedCornerShape(r), onClick = onClick),
-    ) { content() }
+    val editing = LocalDashEditing.current
+    val knob = !editing && CarFocusVisibility.rotary
+    // The knob move that landed on this card, -1 while the focus is elsewhere.
+    var landedOn by remember { mutableIntStateOf(-1) }
+    var fresh by remember { mutableStateOf(false) }
+    LaunchedEffect(landedOn) {
+        fresh = landedOn >= 0
+        if (fresh) { delay(CARD_GLOW_MS); fresh = false }
+    }
+    val glowing = knob && fresh && CarFocusVisibility.keyInput && CarFocusVisibility.knobMoves == landedOn
+    val glow by animateFloatAsState(if (glowing) 1f else 0f, tween(if (glowing) 120 else 350), label = "cardGlow")
+    val color = MaterialTheme.colorScheme.primary
+    CompositionLocalProvider(LocalCardGlowing provides glowing) {
+        Box(
+            modifier
+                .onFocusChanged { landedOn = if (!it.hasFocus) -1 else if (landedOn >= 0) landedOn else CarFocusVisibility.knobMoves }
+                // Not in the layout editor: its own pane holds the cards' controls.
+                .let { if (editing) it else it.rotaryArea() }
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .let { if (border > 0.dp) it.border(border, MaterialTheme.colorScheme.outline, shape) else it }
+                .drawWithContent {
+                    drawContent()
+                    if (glow > 0f) {
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        drawOutline(outline, color.copy(alpha = 0.14f * glow))
+                        // Half of the stroke is clipped off: 4 dp inside the card's edge.
+                        drawOutline(outline, color.copy(alpha = glow), style = Stroke(8.dp.toPx()))
+                    }
+                }
+                .carClickable(shape, highlight = !knob, onClick = onClick)
+                // Nothing to press: with a knob it still takes the focus, for the glow and so a tilt can land on it.
+                .let { if (knob && onClick == null && !controls) it.focusable() else it },
+        ) { content() }
+    }
 }
 
 @Composable
