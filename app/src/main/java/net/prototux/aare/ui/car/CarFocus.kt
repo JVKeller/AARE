@@ -19,7 +19,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,7 +63,7 @@ fun Modifier.carFocusHighlight(shape: Shape): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     val color = MaterialTheme.colorScheme.primary
     val inner = MaterialTheme.colorScheme.onPrimary
-    val shown = focused && CarFocusVisibility.keyInput
+    val shown = focused && CarFocusVisibility.keyInput && !LocalCardGlowing.current
     onFocusChanged { focused = it.isFocused }
         .border(width = if (shown) 3.dp else 0.dp, color = if (shown) color else Color.Transparent, shape = shape)
         // Inside it, a dim veil and a second ring in the color that reads on the first: on a button
@@ -91,13 +93,27 @@ fun Modifier.carClickable(
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    highlight: Boolean = true,
     onClick: (() -> Unit)?,
-): Modifier = when {
-    onClick == null -> this
-    onLongClick != null -> carFocusHighlight(shape)
-        .combinedClickable(enabled = enabled, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick)
-    else -> carFocusHighlight(shape).clickable(enabled = enabled, onClick = onClick)
+): Modifier {
+    // Without the highlight (a dashboard card with the knob, which glows instead, see Card) it's
+    // still focusable, so the knob still reaches it.
+    val ring = if (highlight) carFocusHighlight(shape) else this
+    return when {
+        onClick == null -> this
+        onLongClick != null -> ring.combinedClickable(enabled = enabled, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick)
+        else -> ring.clickable(enabled = enabled, onClick = onClick)
+    }
 }
+
+/**
+ * True while a dashboard card glows because the knob just landed on it (see Card in CarShell):
+ * the item rings inside it wait until the glow fades, so the driver sees the card, then the item.
+ */
+internal val LocalCardGlowing = compositionLocalOf { false }
+
+/** How long a dashboard card glows when the knob lands on it, before the item ring takes over. */
+internal const val CARD_GLOW_MS = 1000L
 
 /**
  * The knob-friendly way to make a car-screen value adjustable, for what a touch changes with a
@@ -115,7 +131,7 @@ fun Modifier.carAdjustable(shape: Shape, vertical: Boolean = false, onStep: (Int
     var focused by remember { mutableStateOf(false) }
     var adjusting by remember { mutableStateOf(false) }
     val color = MaterialTheme.colorScheme.primary
-    val shown = focused && CarFocusVisibility.keyInput
+    val shown = focused && CarFocusVisibility.keyInput && !LocalCardGlowing.current
     onFocusChanged { focused = it.isFocused; if (!it.isFocused) adjusting = false }
         .border(width = if (!shown) 0.dp else if (adjusting) 6.dp else 3.dp, color = if (shown) color else Color.Transparent, shape = shape)
         .onKeyEvent { event ->
@@ -175,6 +191,12 @@ object CarFocusVisibility {
      * from item to item.
      */
     var rotary by mutableStateOf(false)
+
+    /**
+     * Counts the knob's moves (turns and tilts, on the press). A card glows from the move that
+     * landed on it until the next one, so turning on within the glow doesn't wait for it to fade.
+     */
+    var knobMoves by mutableIntStateOf(0)
 
     /** When the car screen was last touched, or a knob or key used (elapsedRealtime), for things that wake on any input. */
     var inputAt by mutableLongStateOf(0L)
@@ -301,6 +323,7 @@ fun Modifier.rotaryWrap(): Modifier = composed {
         if (e.key != Key.Tab) return@onPreviewKeyEvent false
         val area = RotaryAreas.focused() ?: return@onPreviewKeyEvent false
         if (e.type == KeyEventType.KeyDown) {
+            CarFocusVisibility.knobMoves++
             val dir = if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next
             val moved = focus.moveFocus(dir)
             // Left the pane (or found nothing): enter it again from the far end, the first item
@@ -345,6 +368,7 @@ private fun tiltToPane(type: KeyEventType, dir: FocusDirection): Boolean {
     val panes = RotaryAreas.beside(from, dir)
     if (panes.isEmpty()) return false
     if (type != KeyEventType.KeyDown) return true
+    CarFocusVisibility.knobMoves++
     // The nearest pane with something to focus (a card with no buttons can't take it).
     val to = panes.firstOrNull { runCatching { it.entry.requestFocus() }.getOrDefault(false) && it.hasFocus }
     Log.d("AareFocus", "knob tilt $dir: ${if (to != null) "moved to the next pane" else "no focusable pane that way"}")
