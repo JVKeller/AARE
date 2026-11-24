@@ -418,6 +418,11 @@ class Settings(context: Context) {
 
     /** The Jellyfin server for the Videos app (an http(s) address), and the signed-in account (see JellyfinAccount). */
     /** Jellyfin videos above this bitrate (kbps) are re-encoded by the server to fit; 0 plays every file as it is. */
+    /** Live TV channels watched last, newest first (Jellyfin ids, comma-separated). */
+    var liveTvRecent: String
+        get() = prefs.getString("live_tv_recent", "") ?: ""
+        set(v) = prefs.edit { putString("live_tv_recent", v) }
+
     var jellyfinMaxKbps: Int
         get() = prefs.getInt("jellyfin_max_kbps", 4_000)
         set(v) = prefs.edit { putInt("jellyfin_max_kbps", v) }
