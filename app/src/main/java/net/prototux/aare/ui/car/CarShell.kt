@@ -161,8 +161,7 @@ fun CarShell(
             }
             overlay(Modifier.align(Alignment.BottomCenter))
             NoticeOverlay(state, actions, Modifier.align(Alignment.TopCenter))
-            // A phone card on the dashboard shows the call itself.
-            if (state.phoneCardsShown == 0) CallOverlay(state, actions, Modifier.align(Alignment.TopCenter))
+            CallOverlay(state, actions, Modifier.align(Alignment.TopCenter))
         }
     }
 }
