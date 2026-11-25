@@ -59,6 +59,19 @@ class DashLayoutMockups {
     )
 
     @Test fun cards() = shot(layout = newCards, guide = true)
+    /** The user's "Layout 1" corner: a short, wide trip card beside the speed, the map below. */
+    @Test fun tripSmall() = shot(layout = DashNode.Split(
+        SplitAxis.HORIZONTAL,
+        listOf(
+            DashNode.Split(SplitAxis.VERTICAL, listOf(
+                DashNode.Split(SplitAxis.HORIZONTAL, listOf(DashNode.Leaf("trip", "trip"), DashNode.Leaf("speed", "speed")), listOf(0.667f, 0.333f)),
+                DashNode.Leaf("map", "map"),
+            ), listOf(0.268f, 0.732f)),
+            DashNode.Leaf("media", "media"),
+            DashNode.Leaf("queue", "queue"),
+        ),
+        listOf(0.277f, 0.5f, 0.223f),
+    ), guide = true)
     /** The phone card set to shrink when empty, between calls: one line, the clock above takes the space. */
     @Test fun phoneShrunk() = shot(layout = setHideWhenEmpty(newCards, "phone", true), guide = true)
     /** The user's car-test layout ("test 1"): fourteen cards, several of them narrow. */
