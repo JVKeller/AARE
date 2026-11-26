@@ -87,6 +87,7 @@ internal fun DockShell(
                     if (state.driverOnRight) Dock(state, actions)
                 }
             }
+            OverMap { DashLayoutPicker(state, actions) }
             overlay(Modifier.align(Alignment.BottomCenter))
             NoticeOverlay(state, actions, Modifier.align(Alignment.TopCenter))
             CallOverlay(state, actions, Modifier.align(Alignment.TopCenter))
@@ -117,6 +118,17 @@ private fun Dock(state: CarUiState, actions: CarActions, horizontal: Boolean = f
                 tint = MaterialTheme.colorScheme.onSecondaryContainer)
         }
     }
+    // The dashboard's layout switch, once this car has a saved layout (see DashLayoutPicker).
+    val layoutButton: @Composable () -> Unit = {
+        val open = state.layoutPickerOpen
+        Box(Modifier.size(52.dp).clip(LocalCarTheme.current.appIcon)
+            .background(if (open) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer)
+            .carClickable(LocalCarTheme.current.appIcon) { state.layoutPickerOpen = !open }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.SpaceDashboard, stringResource(R.string.dash_layout_switch),
+                tint = if (open) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+    val switch = state.showsLayoutButton()
     if (horizontal) {
         Row(
             Modifier.fillMaxWidth().height(96.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 14.dp),
@@ -128,7 +140,7 @@ private fun Dock(state: CarUiState, actions: CarActions, horizontal: Boolean = f
                 listOfNotNull(nav, media, phone).forEach { app -> DockIcon(app, 60) { actions.openApp(app) } }
             }
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { voice(); homeButton() }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { voice(); homeButton(); if (switch) layoutButton() }
         }
         return@CarTheme
     }
@@ -152,6 +164,7 @@ private fun Dock(state: CarUiState, actions: CarActions, horizontal: Boolean = f
         voice()
         Spacer(Modifier.height(12.dp))
         homeButton()
+        if (switch) { Spacer(Modifier.height(12.dp)); layoutButton() }
     }
 }
 

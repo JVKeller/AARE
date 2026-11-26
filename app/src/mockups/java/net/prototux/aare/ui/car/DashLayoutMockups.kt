@@ -78,11 +78,13 @@ class DashLayoutMockups {
     @Test fun demo() = shot(layout = DashLayoutStore.fromJson(DEMO).forHeadUnit(car).activeLayout!!.root, guide = true)
     @Test fun crowded() = shot(layout = DashLayoutStore.fromJson(CROWDED).forHeadUnit(car).activeLayout!!.root, guide = true)
     @Test fun automatic() = shot()
+    /** The quick switch: the rail's layout button (a layout is saved) and its picker open. */
+    @Test fun quickSwitch() = shot(layout = musicFirst, picker = true)
     @Test fun saved() = shot(layout = musicFirst)
     @Test fun editorAutomatic() = shot(editing = true)
     @Test fun editorSaved() = shot(layout = musicFirst, editing = true)
 
-    private fun shot(layout: DashNode? = null, editing: Boolean = false, guide: Boolean = false) {
+    private fun shot(layout: DashNode? = null, editing: Boolean = false, guide: Boolean = false, picker: Boolean = false) {
         val state = CarUiState().apply {
             night = true
             theme = CarThemes.byId("aare")
@@ -102,6 +104,7 @@ class DashLayoutMockups {
             dashboardCards = DashCard.DEFAULT + DashCard.WEATHER
             if (layout != null) { dashLayouts = DashLayoutStore().saveLayout(car, NamedDashLayout("l1", "Music first", layout)); dashboardCustom = true }
             editingLayout = editing
+            layoutPickerOpen = picker
             if (guide) trip = androidx.car.app.navigation.model.Trip.Builder()
                 .addStep(
                     androidx.car.app.navigation.model.Step.Builder("Turn right onto Main St")
