@@ -924,7 +924,7 @@
     <string name="visualizer_colors_system">System color</string>
     <string name="visualizer_delay_title">Visualizer delay</string>
     <string name="visualizer_delay_value">%1$d ms</string>
-    <string name="visualizer_delay_hint">Holds the bars back to match what the car plays. They can only be shown later, not earlier.</string>
+    <string name="visualizer_delay_hint">Shifts the bars to match what the car plays: up to 200 ms later, or a little (50 ms) earlier.</string>
     <string name="visualizer_delay_less">Less delay</string>
     <string name="visualizer_delay_more">More delay</string>
     <string name="setup_switch_visualizer">Spectrum visualizer on now playing</string>
@@ -938,7 +938,7 @@
     <string name="visualizer_opacity_value">%1$d%%</string>
     <string name="visualizer_opacity_less">Less opaque</string>
     <string name="visualizer_opacity_more">More opaque</string>
-    <string name="visualizer_on_card">On the dashboard</string>
+    <string name="visualizer_on_card">Visualizer on the dashboard</string>
     <string name="visualizer_on_card_subtitle">Bars behind the media card on the car\'s home screen.</string>
     <string name="visualizer_peaks">Peak marks</string>
     <string name="visualizer_peaks_subtitle">A mark over each bar holds its highest point for a moment, then falls.</string>

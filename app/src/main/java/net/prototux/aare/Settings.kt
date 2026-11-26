@@ -454,7 +454,7 @@ class Settings(context: Context) {
         get() = prefs.getString("now_playing_visual", VISUAL_OFF) ?: VISUAL_OFF
         set(v) = prefs.edit { putString("now_playing_visual", v) }
 
-    /** A corner button opens the visualizer on the whole car screen; while moving, only with [ignoreDriving] (passenger mode). */
+    /** A corner button opens the visualizer on the whole car screen, with or without now playing's; while moving, only with [ignoreDriving] (passenger mode). */
     var visualizerFullScreen: Boolean
         get() = prefs.getBoolean("visualizer_full_screen", false)
         set(v) = prefs.edit { putBoolean("visualizer_full_screen", v) }
@@ -477,9 +477,9 @@ class Settings(context: Context) {
         get() = prefs.getInt("visualizer_opacity_pct", 100).coerceIn(VISUAL_OPACITY_MIN, 100)
         set(v) = prefs.edit { putInt("visualizer_opacity_pct", v.coerceIn(VISUAL_OPACITY_MIN, 100)) }
 
-    /** The visualizer behind the dashboard's media card. */
+    /** The visualizer behind the dashboard's media card, apart from now playing's (unset: on when that is). */
     var visualizerOnCard: Boolean
-        get() = prefs.getBoolean("visualizer_on_card", true)
+        get() = prefs.getBoolean("visualizer_on_card", nowPlayingVisual != VISUAL_OFF)
         set(v) = prefs.edit { putBoolean("visualizer_on_card", v) }
 
     /** A peak mark over each bar that holds a moment, then falls. */
@@ -497,10 +497,13 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("visualizer_art_background", true)
         set(v) = prefs.edit { putBoolean("visualizer_art_background", v) }
 
-    /** How late the visualizer shows the sound, in ms, to match what the car plays (it can't be shown early). */
+    /** Any of the three visualizers on: now playing's, full screen or the dashboard card's. */
+    val visualizerAnywhere: Boolean get() = nowPlayingVisual != VISUAL_OFF || visualizerFullScreen || visualizerOnCard
+
+    /** How late the visualizer shows the sound, in ms, to match what the car plays; below 0, a little early. */
     var visualizerDelayMs: Int
-        get() = prefs.getInt("visualizer_delay_ms", 0).coerceIn(0, VISUAL_DELAY_MAX_MS)
-        set(v) = prefs.edit { putInt("visualizer_delay_ms", v.coerceIn(0, VISUAL_DELAY_MAX_MS)) }
+        get() = prefs.getInt("visualizer_delay_ms", 0).coerceIn(VISUAL_DELAY_MIN_MS, VISUAL_DELAY_MAX_MS)
+        set(v) = prefs.edit { putInt("visualizer_delay_ms", v.coerceIn(VISUAL_DELAY_MIN_MS, VISUAL_DELAY_MAX_MS)) }
 
     /** The Jellyfin server for the Videos app (an http(s) address), and the signed-in account (see JellyfinAccount). */
     /** Jellyfin videos above this bitrate (kbps) are re-encoded by the server to fit; 0 plays every file as it is. */
@@ -776,7 +779,9 @@ class Settings(context: Context) {
         const val VISUAL_FALL_SLOW = "slow"
         const val VISUAL_FALL_NORMAL = "normal"
         const val VISUAL_FALL_FAST = "fast"
-        const val VISUAL_DELAY_MAX_MS = 500
+        /** Early by at most this much: the playhead stays ~150 ms behind the newest capture, so it's there to show. */
+        const val VISUAL_DELAY_MIN_MS = -50
+        const val VISUAL_DELAY_MAX_MS = 200
         const val VISUAL_DELAY_STEP_MS = 10
     }
 

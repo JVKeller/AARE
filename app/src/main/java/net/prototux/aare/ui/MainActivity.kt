@@ -1279,7 +1279,7 @@ private fun AudioSettings(settings: Settings, state: ProjectionService.State, re
         // Under the capture method they need: navigation voice, then the visuals.
         CarVoiceSection(settings, refresh)
         Section(stringResource(R.string.visuals_title)) {
-            val on = net.prototux.aare.media.NowPlayingVisuals.byId(settings.nowPlayingVisual) != null
+            val on = settings.visualizerAnywhere
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = openVisuals).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.visualizer_toggle_title), style = MaterialTheme.typography.bodyLarge)
@@ -1324,10 +1324,14 @@ private fun VisualizerSection(settings: Settings) {
         Toggle(stringResource(R.string.visualizer_toggle_title), stringResource(R.string.visualizer_toggle_subtitle), enabled) {
             enabled = it; settings.nowPlayingVisual = if (it) Settings.VISUAL_SPECTRUM else Settings.VISUAL_OFF
         }
-        if (!enabled) return@Section
+        // Each on its own: off on now playing can still be on full screen or the dashboard.
         Toggle(stringResource(R.string.visualizer_full_screen), stringResource(R.string.visualizer_full_screen_subtitle), full) {
             full = it; settings.visualizerFullScreen = it
         }
+        Toggle(stringResource(R.string.visualizer_on_card), stringResource(R.string.visualizer_on_card_subtitle), onCard) {
+            onCard = it; settings.visualizerOnCard = it
+        }
+        if (!enabled && !full && !onCard) return@Section
         Toggle(stringResource(R.string.visualizer_art_background), stringResource(R.string.visualizer_art_background_subtitle), art) {
             art = it; settings.visualizerArtBackground = it
         }
@@ -1339,9 +1343,6 @@ private fun VisualizerSection(settings: Settings) {
             Settings.VISUAL_COLORS_SPECTRAL to stringResource(R.string.visualizer_colors_spectral),
             Settings.VISUAL_COLORS_SYSTEM to stringResource(R.string.visualizer_colors_system),
         ), colors) { colors = it; settings.visualizerColors = it }
-        Toggle(stringResource(R.string.visualizer_on_card), stringResource(R.string.visualizer_on_card_subtitle), onCard) {
-            onCard = it; settings.visualizerOnCard = it
-        }
         Toggle(stringResource(R.string.visualizer_peaks), stringResource(R.string.visualizer_peaks_subtitle), peaks) {
             peaks = it; settings.visualizerPeaks = it
         }
@@ -1371,8 +1372,8 @@ private fun VisualizerSection(settings: Settings) {
             androidx.compose.material3.Slider(
                 value = delayMs.toFloat(),
                 onValueChange = { delayMs = Math.round(it / Settings.VISUAL_DELAY_STEP_MS) * Settings.VISUAL_DELAY_STEP_MS; settings.visualizerDelayMs = delayMs },
-                valueRange = 0f..Settings.VISUAL_DELAY_MAX_MS.toFloat(),
-                steps = Settings.VISUAL_DELAY_MAX_MS / Settings.VISUAL_DELAY_STEP_MS - 1,
+                valueRange = Settings.VISUAL_DELAY_MIN_MS.toFloat()..Settings.VISUAL_DELAY_MAX_MS.toFloat(),
+                steps = (Settings.VISUAL_DELAY_MAX_MS - Settings.VISUAL_DELAY_MIN_MS) / Settings.VISUAL_DELAY_STEP_MS - 1,
             )
             Text(stringResource(R.string.visualizer_delay_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

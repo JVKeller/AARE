@@ -136,9 +136,8 @@ internal fun CarSettingsScreen(
         item { SwitchRow(stringResource(R.string.msg_toggle_read_aloud_title), aloud) { aloud = it; settings.readMessagesAloud = it } }
         item { SwitchRow(stringResource(R.string.setup_switch_audio_next_connection), audio) { audio = it; settings.carAudio = it } }
         item {
-            val v = NowPlayingVisuals.byId(settings.nowPlayingVisual)
             EntryRow(stringResource(R.string.visuals_title),
-                if (v == null) stringResource(R.string.visuals_entry_off) else stringResource(R.string.visuals_entry_on, stringResource(R.string.visualizer_toggle_title))) { visuals = true }
+                if (!settings.visualizerAnywhere) stringResource(R.string.visuals_entry_off) else stringResource(R.string.visuals_entry_on, stringResource(R.string.visualizer_toggle_title))) { visuals = true }
         }
     }
 }
@@ -167,8 +166,10 @@ private fun CarVisualsSettings(settings: Settings, modifier: Modifier) {
                 visualizer = it; settings.nowPlayingVisual = if (it) Settings.VISUAL_SPECTRUM else Settings.VISUAL_OFF
             }
         }
-        if (!visualizer) return@LazyColumn
+        // Each on its own: off on now playing can still be on full screen or the dashboard.
         item { SwitchRow(stringResource(R.string.setup_switch_visualizer_full_screen), full) { full = it; settings.visualizerFullScreen = it } }
+        item { SwitchRow(stringResource(R.string.visualizer_on_card), onCard) { onCard = it; settings.visualizerOnCard = it } }
+        if (!visualizer && !full && !onCard) return@LazyColumn
         item { SwitchRow(stringResource(R.string.visualizer_art_background), art) { art = it; settings.visualizerArtBackground = it } }
         item {
             Choice(stringResource(R.string.visualizer_bars_title), listOf(
@@ -182,7 +183,6 @@ private fun CarVisualsSettings(settings: Settings, modifier: Modifier) {
                 Settings.VISUAL_COLORS_SYSTEM to stringResource(R.string.visualizer_colors_system),
             ), colors) { colors = it; settings.visualizerColors = it }
         }
-        item { SwitchRow(stringResource(R.string.visualizer_on_card), onCard) { onCard = it; settings.visualizerOnCard = it } }
         item { SwitchRow(stringResource(R.string.visualizer_peaks), peaks) { peaks = it; settings.visualizerPeaks = it } }
         item {
             Choice(stringResource(R.string.visualizer_fall_title), listOf(
@@ -201,7 +201,7 @@ private fun CarVisualsSettings(settings: Settings, modifier: Modifier) {
         item {
             StepRow(stringResource(R.string.visualizer_delay_title), stringResource(R.string.visualizer_delay_value, delay),
                 stringResource(R.string.visualizer_delay_less), stringResource(R.string.visualizer_delay_more),
-                canLess = delay > 0, canMore = delay < Settings.VISUAL_DELAY_MAX_MS,
+                canLess = delay > Settings.VISUAL_DELAY_MIN_MS, canMore = delay < Settings.VISUAL_DELAY_MAX_MS,
                 less = { settings.visualizerDelayMs = delay - Settings.VISUAL_DELAY_STEP_MS; delay = settings.visualizerDelayMs },
                 more = { settings.visualizerDelayMs = delay + Settings.VISUAL_DELAY_STEP_MS; delay = settings.visualizerDelayMs })
         }
