@@ -59,14 +59,19 @@ class CarScreenReachabilityCheckTest {
 
     private val allowlist = listOf(
         Allowed(
+            "src/main/java/net/prototux/aare/ui/car/DashLayoutEditor.kt",
+            "detectDragGestures(",
+            "Touch drag of a layout divider; the same handle is a carClickable the knob grabs, turns and releases (DashEditor.onKey).",
+        ),
+        Allowed(
             "src/main/java/net/prototux/aare/media/VisualizerFullScreen.kt",
             ".clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { hub.exitFullScreen() }",
             "Tap anywhere to close the full-screen visualizer; the knob's press and Back close it through CarRuntime.screenInput/screenBack.",
         ),
         Allowed(
             "src/main/java/net/prototux/aare/ui/car/CarFocus.kt",
-            "carFocusHighlight(shape).clickable(enabled = enabled, onClick = onClick)",
-            "carClickable's own implementation: the one .clickable car-screen code should route through.",
+            "ring.clickable(enabled = enabled, onClick = onClick)",
+            "carClickable's own implementation (ring = the focus highlight, or none for a dashboard card that glows instead): the one .clickable car-screen code should route through.",
         ),
         Allowed(
             "src/main/java/net/prototux/aare/ui/car/CarFocus.kt",

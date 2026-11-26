@@ -11,7 +11,20 @@ enum class DashCard(
     NOTIFICATION("notification"),
     WEATHER("weather"),
     /** Smart-home values and buttons; shown only once some are set up. */
-    HOME("home");
+    HOME("home"),
+    /** The next turn and the trip (arrival, time and distance left) while a navigation app guides. */
+    TRIP("trip"),
+    CLOCK("clock"),
+    /** Battery, signal and calls; on the dashboard it replaces the floating call strip. */
+    PHONE("phone"),
+    /** The car's speed sensor. */
+    SPEED("speed"),
+    /** The music visualizer on its own. */
+    VISUALIZER("visualizer"),
+    /** Fuel, range, odometer, tyres, doors…: what the car sends, if anything. */
+    VEHICLE("vehicle"),
+    /** The playing app's queue: what's next, press a track to play it. */
+    QUEUE("queue");
 
     companion object {
         /** The cards of a saved list of ids, in order: unknown ids dropped, each card once. */
