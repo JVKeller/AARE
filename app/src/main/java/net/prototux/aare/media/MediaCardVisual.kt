@@ -14,8 +14,8 @@ import androidx.compose.ui.Modifier
 internal fun MediaCardVisual(hub: DefaultMediaHub, modifier: Modifier) {
     val settings = hub.settings
     @Suppress("UNUSED_EXPRESSION") hub.visualSettings // recompose when they change
-    val visual = NowPlayingVisuals.byId(settings.nowPlayingVisual) ?: return
     if (!settings.visualizerOnCard) return
+    val visual = NowPlayingVisuals.style(settings)
     val playback by hub.playback.collectAsState()
     BoxWithConstraints(modifier) {
         val frames = rememberSpectrumFrames(

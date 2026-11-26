@@ -105,7 +105,7 @@ class TapRing(
     }
 
     /**
-     * UI: fill [dst] (any length, normally FFT_SIZE) with the frames that END at playhead(nowMs) - delayMs, as [mix], scaled to -1..1 (divide by 32768).
+     * UI: fill [dst] (any length, normally FFT_SIZE) with the frames that END at playhead(nowMs) - delayMs (a negative delay reads ahead, up to the newest frame), as [mix], scaled to -1..1 (divide by 32768).
      * Returns false (and leaves dst alone) when there's nothing to show: nothing written yet, or that window is older than the ring holds.
      */
     fun read(nowMs: Long, delayMs: Int, mix: Mix, dst: FloatArray): Boolean {
@@ -123,8 +123,9 @@ class TapRing(
         if (w <= 0L) return false
 
         val ph = playheadAt(nowMs, w, aMilli, aMs, permille)
-        val delayFrames = maxOf(0, delayMs).toLong() * sampleRate / 1000L
-        val endFrame = ph - delayFrames
+        // A negative delay reads ahead of the playhead, but never past what's been written.
+        val delayFrames = delayMs.toLong() * sampleRate / 1000L
+        val endFrame = minOf(ph - delayFrames, w)
         val startFrame = endFrame - n
         if (startFrame < 0L) return false
         if (endFrame > w) return false

@@ -121,7 +121,8 @@ internal fun NowPlayingView(hub: DefaultMediaHub, source: PlaybackSource, state:
                     if (f.hasSound) visual.Content(f, stereo = false, style = visualStyle(settings), modifier = Modifier.fillMaxSize())
                 }
             }
-            val showFullScreen = visual != null && settings.visualizerFullScreen && !driving && frames?.hasSound == true
+            // Without bars here to tell, the button shows while it plays.
+            val showFullScreen = settings.visualizerFullScreen && !driving && (if (visual != null) frames?.hasSound == true else info.playing)
             val art: @Composable (Modifier) -> Unit = { mod ->
                 Box(mod) {
                     ArtBox(info.art, Icons.Rounded.MusicNote, Modifier.fillMaxSize(), MaterialTheme.shapes.large)

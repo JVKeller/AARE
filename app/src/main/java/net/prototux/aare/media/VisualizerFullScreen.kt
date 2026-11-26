@@ -46,10 +46,10 @@ import androidx.compose.ui.unit.dp
 internal fun VisualizerFullScreen(hub: DefaultMediaHub, driving: Boolean, modifier: Modifier) {
     val settings = hub.settings
     @Suppress("UNUSED_EXPRESSION") hub.visualSettings // recompose when they change
-    val visual = NowPlayingVisuals.byId(settings.nowPlayingVisual)
-    val allowed = visual != null && settings.visualizerFullScreen && !driving
+    val visual = NowPlayingVisuals.style(settings)
+    val allowed = settings.visualizerFullScreen && !driving
     LaunchedEffect(allowed) { if (!allowed) hub.exitFullScreen() }
-    if (visual == null || !allowed) return
+    if (!allowed) return
     val playback by hub.playback.collectAsState()
     Box(
         modifier.fillMaxSize().background(Color.Black)
