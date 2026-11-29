@@ -1,6 +1,7 @@
 package net.prototux.aare.host
 
 import net.prototux.aare.ui.car.carClickable
+import net.prototux.aare.ui.car.rotaryArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -61,7 +62,8 @@ internal fun StandaloneAssistantBar(packageName: String, runtime: CarRuntime, mo
         ui.railOnRight -> Modifier.padding(end = d.railWidth + 12.dp, start = 12.dp, bottom = 12.dp)
         else -> Modifier.padding(start = d.railWidth + 12.dp, end = 12.dp, bottom = 12.dp)
     }
-    Box(modifier.then(outer)) {
+    // Its own knob pane over the screen, like the call strip, so the knob can reach its close button.
+    Box(modifier.then(outer).rotaryArea(floating = true)) {
         Box(
             Modifier.widthIn(max = 960.dp).fillMaxWidth().height(420.dp)
                 .clip(MaterialTheme.shapes.large).background(Color.Black),
