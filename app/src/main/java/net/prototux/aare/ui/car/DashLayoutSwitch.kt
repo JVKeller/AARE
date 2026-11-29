@@ -147,15 +147,15 @@ internal fun BoxScope.DashLayoutPicker(state: CarUiState, actions: CarActions) {
     val list = rememberLazyListState()
     // The knob drives the picker itself, not the focus: the dashboard's cards behind it would take
     // the focus back (its starting point), so turns and tilts move a cursor here and a press picks.
-    // It starts on the layout shown now.
+    // It starts on the layout shown now, and stops at the first and the last (no going round).
     var cursor by remember { mutableIntStateOf(choices.indexOfFirst { it.id == active }.coerceAtLeast(0)) }
     DisposableEffect(choices.size) {
         val handler: (KeyEvent) -> Boolean? = { e ->
             val down = e.type == KeyEventType.KeyDown
             when (e.key) {
-                Key.Tab -> { if (down) cursor = (cursor + if (e.isShiftPressed) -1 else 1).mod(choices.size); true }
-                Key.DirectionDown, Key.DirectionRight -> { if (down) cursor = (cursor + 1).mod(choices.size); true }
-                Key.DirectionUp, Key.DirectionLeft -> { if (down) cursor = (cursor - 1).mod(choices.size); true }
+                Key.Tab -> { if (down) cursor = (cursor + if (e.isShiftPressed) -1 else 1).coerceIn(0, choices.size - 1); true }
+                Key.DirectionDown, Key.DirectionRight -> { if (down) cursor = (cursor + 1).coerceIn(0, choices.size - 1); true }
+                Key.DirectionUp, Key.DirectionLeft -> { if (down) cursor = (cursor - 1).coerceIn(0, choices.size - 1); true }
                 Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (!down) pick(choices[cursor].id); true }
                 else -> null
             }
