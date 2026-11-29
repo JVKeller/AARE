@@ -82,7 +82,7 @@ internal fun DashLayoutThumbnail(root: DashNode, widthDp: Float, heightDp: Float
             ) {
                 val icon = minOf(w, h) * 0.5f
                 if (icon >= 8.dp) Icon(dashCardIcon(l.leaf.cardId), null, tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(minOf(icon, 28.dp)))
+                    modifier = Modifier.size(minOf(icon, 40.dp)))
             }
         }
     }
