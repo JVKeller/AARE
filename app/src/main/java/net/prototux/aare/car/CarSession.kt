@@ -74,6 +74,9 @@ import net.prototux.aare.aap.channels.VideoChannel
 import net.prototux.aare.aap.channels.WifiProjectionChannel
 import net.prototux.aare.DiagLog
 import net.prototux.aare.KnownHeadUnits
+import net.prototux.aare.ui.car.homePressed
+import net.prototux.aare.ui.car.canPickDashLayout
+import net.prototux.aare.ui.car.switchToNextDashLayout
 import net.prototux.aare.PinnedHeadUnits
 import net.prototux.aare.audio.AudioPolicySource
 import net.prototux.aare.audio.CaptureMethod
@@ -957,12 +960,17 @@ class CarSession(
         }
     }
 
-    /** HOME goes to the dashboard, or from it to the app list; held, it hands the screen back to the car. */
+    /** HOME goes to the dashboard, or from it to the layout picker (with saved layouts) or the app list; held, it hands the screen back to the car. */
     private val homeKey = LongPressKey(onPress = ::home, onLongPress = ::exitToCar)
 
-    /** Home, like the rail's menu button: already there, it opens the app list (and closes it again). */
+    /** Home, like the rail's menu button: already there, the layout picker (see homePressed) or the app list (and closes it again). */
     private fun home() {
-        if (runtime.ui.screen == CarScreen.Dashboard) runtime.actions.openLauncher() else runtime.actions.goHome()
+        val ui = runtime.ui
+        when {
+            ui.screen == CarScreen.Dashboard && ui.canPickDashLayout() -> ui.homePressed(runtime.actions)
+            ui.screen == CarScreen.Dashboard -> runtime.actions.openLauncher()
+            else -> runtime.actions.goHome()
+        }
     }
 
     /**
@@ -1055,6 +1063,7 @@ class CarSession(
             CarKeyAction.OPEN_NAVIGATION -> runtime.ui.app(runtime.ui.activeNavAppId)?.let(runtime.actions::openApp)
             CarKeyAction.OPEN_MEDIA -> runtime.ui.app(runtime.ui.activeMediaAppId)?.let(runtime.actions::openApp)
             CarKeyAction.OPEN_PHONE -> runtime.ui.app(CarRuntime.PHONE_ID)?.let(runtime.actions::openApp)
+            CarKeyAction.NEXT_LAYOUT -> runtime.ui.switchToNextDashLayout(runtime.actions)
             CarKeyAction.NOTHING -> Unit
         }
     }
