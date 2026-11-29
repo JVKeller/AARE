@@ -583,6 +583,7 @@ internal fun Dashboard(
 ) {
     val gutter = LocalCarDimens.current.gutter
     val car by CarData.state.collectAsState()
+    val hooks = LocalDashCardHooks.current
     // The map and the music always have something to show (a "where to?", "nothing playing").
     val hasContent: (String) -> Boolean = { id ->
         when (id) {
@@ -597,6 +598,7 @@ internal fun Dashboard(
             DashCard.VISUALIZER.id -> state.nowPlaying?.playing == true
             DashCard.VEHICLE.id -> car.hasVehicleData()
             DashCard.QUEUE.id -> state.mediaQueue.isNotEmpty()
+            DashCard.VIDEO.id -> hooks.hasVideo()
             else -> false
         }
     }
@@ -686,6 +688,7 @@ private fun DashSlot(
         DashCard.VISUALIZER -> VisualizerCard(state, actions, modifier)
         DashCard.VEHICLE -> VehicleCard(CarData.state.collectAsState().value, modifier)
         DashCard.QUEUE -> QueueCard(state, actions, modifier)
+        DashCard.VIDEO -> Card(modifier, controls = false) { LocalDashCardHooks.current.video(Modifier.fillMaxSize()) }
     }
 }
 
@@ -703,6 +706,7 @@ private fun EmptyCard(cardId: String, modifier: Modifier) = Card(modifier, contr
         DashCard.VEHICLE.id -> R.string.dash_vehicle_none
         DashCard.TRIP.id -> R.string.dash_trip_none
         DashCard.QUEUE.id -> R.string.dash_queue_empty
+        DashCard.VIDEO.id -> R.string.dash_video_none
         else -> R.string.common_nothing_to_show
     }
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

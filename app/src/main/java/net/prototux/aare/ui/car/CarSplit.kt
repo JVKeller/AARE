@@ -40,6 +40,8 @@ private val SPLIT_SECONDARY_KINDS = setOf(
     CarAppKind.MEDIA, CarAppKind.PHONE, CarAppKind.MESSAGING, CarAppKind.BROWSER,
     CarAppKind.CAR_DATA, CarAppKind.SETTINGS, CarAppKind.NOTIFICATIONS,
     CarAppKind.NAVIGATION, CarAppKind.TEMPLATED, CarAppKind.ASSISTANT,
+    // AARE's own player: the floating video docks here (see VideoFloating).
+    CarAppKind.VIDEOS,
 )
 
 /** Whether [kind] may be opened in the second pane, beside whatever is already the main app. */

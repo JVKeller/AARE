@@ -66,6 +66,12 @@ import net.prototux.aare.launch.standaloneDisplay
 import net.prototux.aare.notify.PhoneGuidance
 import net.prototux.aare.ui.car.BrowserScreen
 import net.prototux.aare.player.VideosScreen
+import net.prototux.aare.player.VideoFloating
+import net.prototux.aare.player.VideoSession
+import net.prototux.aare.player.VideoCard
+import net.prototux.aare.player.VideosMemory
+import net.prototux.aare.ui.theme.LocalCarDimens
+import androidx.compose.ui.unit.dp
 import net.prototux.aare.ui.car.CarActions
 import net.prototux.aare.ui.car.CarAppEntry
 import net.prototux.aare.ui.car.CarAppKind
@@ -578,6 +584,7 @@ class CarRuntime(
 
     fun stop() {
         stopped = true
+        main.post { VideoSession.close() }
         running.remove(this)
         HomeHub.stop(this)
         runCatching { context.unregisterReceiver(packageReceiver) }
@@ -1169,6 +1176,37 @@ class CarRuntime(
         media.FullScreen(ui.drivingRestricted, modifier.fillMaxSize())
     }
 
+    /** The floating video back to the full player, in the Videos app. */
+    private fun expandVideo() {
+        val item = VideoSession.item ?: return
+        val entry = ui.app(VIDEOS_ID) ?: return
+        VideosMemory.openPlaying(item)
+        VideoSession.mode = VideoSession.Mode.FULL
+        actions.openApp(entry)
+    }
+
+    /**
+     * The floating video, let go against a side: into a split pane beside the app on screen, or on
+     * the dashboard into its video card. False when neither is there (it stays floating).
+     */
+    private fun dockVideo(): Boolean {
+        val item = VideoSession.item ?: return false
+        val entry = ui.app(VIDEOS_ID) ?: return false
+        val primary = (ui.screen as? CarScreen.App)?.appId
+        if (primary != null && primary != VIDEOS_ID) {
+            VideosMemory.openPlaying(item)
+            actions.openBeside(entry)
+            if (ui.secondaryAppId != VIDEOS_ID) return false
+            VideoSession.mode = VideoSession.Mode.FULL
+            return true
+        }
+        if (ui.screen == CarScreen.Dashboard && VideoSession.cardsOnScreen > 0) {
+            VideoSession.mode = VideoSession.Mode.CARD
+            return true
+        }
+        return false
+    }
+
     fun registerScreenBack(appId: String, handler: () -> Boolean) { screenBacks[appId] = handler }
 
     fun unregisterScreenBack(appId: String, handler: () -> Boolean) {
@@ -1230,7 +1268,11 @@ class CarRuntime(
         // Ambient, not reset by a nested CarTheme (the dark-bar rail calls it again): see LocalCarControlScale.
         val baseDensity = LocalDensity.current
         val cardBackdrop = remember<@Composable (Modifier) -> Unit> { { mod -> media.CardVisual(mod) } }
-        val dashCardHooks = remember { DashCardHooks(icon = icons::load, visualizer = { mod -> media.DashVisual(mod) }) }
+        val dashCardHooks = remember {
+            DashCardHooks(icon = icons::load, visualizer = { mod -> media.DashVisual(mod) },
+                video = { mod -> VideoCard(ui.drivingRestricted, onExpand = ::expandVideo, modifier = mod) },
+                hasVideo = { VideoSession.item != null })
+        }
         CompositionLocalProvider(
             LocalDensity provides Density(baseDensity.density, baseDensity.fontScale * ui.textScale),
             LocalCarControlScale provides ui.controlScale,
@@ -1283,6 +1325,13 @@ class CarRuntime(
                     },
                     overlay = { mod ->
                         if (media.fullScreen) MediaFullScreen(mod)
+                        if (VideoSession.mode == VideoSession.Mode.FLOATING && VideoSession.item != null) {
+                            val rail = LocalCarDimens.current.railWidth
+                            val side = !ui.railBottom
+                            VideoFloating(ui.drivingRestricted, onExpand = ::expandVideo, onDock = ::dockVideo, modifier = mod,
+                                insetStart = if (side && !ui.railOnRight) rail else 0.dp, insetEnd = if (side && ui.railOnRight) rail else 0.dp,
+                                insetBottom = if (ui.railBottom) rail else 0.dp)
+                        }
                         val entry = ui.app(ui.assistantAppId)
                         val conn = entry?.let { shownConnection(it.id) }
                         val standalonePkg = ui.assistantStandalonePkg

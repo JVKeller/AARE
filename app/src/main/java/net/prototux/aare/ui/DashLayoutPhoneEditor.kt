@@ -7,6 +7,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Schedule
@@ -1266,6 +1267,7 @@ private fun cardIcon(cardId: String): ImageVector = when (cardId) {
     DashCard.VISUALIZER.id -> Icons.Rounded.GraphicEq
     DashCard.VEHICLE.id -> Icons.Rounded.DirectionsCar
     DashCard.QUEUE.id -> Icons.AutoMirrored.Rounded.QueueMusic
+    DashCard.VIDEO.id -> Icons.Rounded.Movie
     else -> Icons.Rounded.Widgets
 }
 
@@ -1284,5 +1286,6 @@ private fun cardLabel(cardId: String): String = when (cardId) {
     DashCard.VISUALIZER.id -> stringResource(R.string.dash_card_visualizer)
     DashCard.VEHICLE.id -> stringResource(R.string.dash_card_vehicle)
     DashCard.QUEUE.id -> stringResource(R.string.dash_card_queue)
+    DashCard.VIDEO.id -> stringResource(R.string.dash_card_video)
     else -> cardId
 }

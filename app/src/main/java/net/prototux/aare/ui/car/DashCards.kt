@@ -80,6 +80,10 @@ internal class DashCardHooks(
     val icon: (CarIcon, Int, String?) -> ImageBitmap? = { _, _, _ -> null },
     /** The visualizer, filling the modifier, while music plays. */
     val visualizer: @Composable (Modifier) -> Unit = {},
+    /** The video card's contents, filling the modifier. */
+    val video: @Composable (Modifier) -> Unit = {},
+    /** Whether a video is open (playing or paused) for the video card. */
+    val hasVideo: () -> Boolean = { false },
 )
 
 internal val LocalDashCardHooks = staticCompositionLocalOf { DashCardHooks() }
