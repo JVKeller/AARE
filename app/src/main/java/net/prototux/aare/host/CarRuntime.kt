@@ -1301,7 +1301,13 @@ class CarRuntime(
                         if (VideoSession.mode == VideoSession.Mode.FLOATING && VideoSession.item != null) {
                             val rail = LocalCarDimens.current.railWidth
                             val side = !ui.railBottom
-                            VideoFloating(ui.drivingRestricted, onExpand = ::expandVideo, onDock = ::dockVideo, modifier = mod,
+                            val primary = (ui.screen as? CarScreen.App)?.appId
+                            val dockLabel = when {
+                                primary != null && primary != VIDEOS_ID && ui.splitScreenSetting -> androidx.compose.ui.res.stringResource(R.string.video_dock_beside)
+                                ui.screen == CarScreen.Dashboard && VideoSession.cardsOnScreen > 0 -> androidx.compose.ui.res.stringResource(R.string.video_dock_card)
+                                else -> null
+                            }
+                            VideoFloating(ui.drivingRestricted, onExpand = ::expandVideo, onDock = ::dockVideo, modifier = mod, dockLabel = dockLabel,
                                 insetStart = if (side && !ui.railOnRight) rail else 0.dp, insetEnd = if (side && ui.railOnRight) rail else 0.dp,
                                 insetBottom = if (ui.railBottom) rail else 0.dp)
                         }
