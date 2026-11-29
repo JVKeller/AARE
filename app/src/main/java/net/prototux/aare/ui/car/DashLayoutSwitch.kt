@@ -38,6 +38,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.prototux.aare.R
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.isShiftPressed
 
 /**
  * The dashboard's quick layout switch: once a car has a saved layout, Home pressed on the dashboard
@@ -106,9 +116,28 @@ internal fun BoxScope.DashLayoutPicker(state: CarUiState, actions: CarActions) {
         // The layout shown now stays on the list even when it isn't starred, so it's marked.
         (state.pickableDashLayouts() + state.savedDashLayouts().filter { it.id == active })
             .distinctBy { it.id }.map { it.id to it.name }
-    val focus = remember { FocusRequester() }
-    // The knob starts on the layout shown now.
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    fun pick(id: String?) {
+        state.layoutPickerOpen = false
+        if (id != active) actions.switchDashLayout(id)
+    }
+    // The knob drives the picker itself, not the focus: the dashboard's cards behind it would take
+    // the focus back (its starting point), so turns and tilts move a cursor here and a press picks.
+    // It starts on the layout shown now.
+    var cursor by remember { mutableIntStateOf(choices.indexOfFirst { it.first == active }.coerceAtLeast(0)) }
+    DisposableEffect(choices.size) {
+        val handler: (KeyEvent) -> Boolean? = { e ->
+            val down = e.type == KeyEventType.KeyDown
+            when (e.key) {
+                Key.Tab -> { if (down) cursor = (cursor + if (e.isShiftPressed) -1 else 1).mod(choices.size); true }
+                Key.DirectionDown, Key.DirectionRight -> { if (down) cursor = (cursor + 1).mod(choices.size); true }
+                Key.DirectionUp, Key.DirectionLeft -> { if (down) cursor = (cursor - 1).mod(choices.size); true }
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (!down) pick(choices[cursor].first); true }
+                else -> null
+            }
+        }
+        CarKnobCapture.handler = handler
+        onDispose { if (CarKnobCapture.handler === handler) CarKnobCapture.handler = null }
+    }
     Box(
         Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.4f)).pointerInput(Unit) {
             awaitEachGesture { awaitFirstDown(); state.layoutPickerOpen = false }
@@ -117,21 +146,17 @@ internal fun BoxScope.DashLayoutPicker(state: CarUiState, actions: CarActions) {
     Column(
         Modifier.align(Alignment.Center).widthIn(min = 260.dp, max = 420.dp).heightIn(max = 480.dp)
             .clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(vertical = 12.dp).verticalScroll(rememberScrollState())
-            // Its own knob pane over the dashboard: turning goes round the choices, a press picks one.
-            .rotaryArea(floating = true),
+            .padding(vertical = 12.dp).verticalScroll(rememberScrollState()),
     ) {
         Text(stringResource(R.string.dash_layout_switch), style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        choices.forEach { (id, name) ->
+        choices.forEachIndexed { i, (id, name) ->
             val selected = id == active
+            val knobOn = i == cursor && CarFocusVisibility.keyInput
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(MaterialTheme.shapes.medium)
-                    .let { if (selected) it.focusRequester(focus) else it }
-                    .carClickable(MaterialTheme.shapes.medium) {
-                        state.layoutPickerOpen = false
-                        if (!selected) actions.switchDashLayout(id)
-                    }
+                    .background(if (knobOn) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .carClickable(MaterialTheme.shapes.medium, highlight = false) { pick(id) }
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Start,
