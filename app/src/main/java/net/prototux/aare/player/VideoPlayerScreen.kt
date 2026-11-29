@@ -129,9 +129,11 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
     }
     // Leaving this view (Back, or another app) while the video plays: it carries on in the floating
     // window. Paused or ended, it closes, keeping its place.
-    DisposableEffect(item.uri) {
+    // Keyed on nothing: a new item (the next live channel) replaces the video, it doesn't leave.
+    val current by androidx.compose.runtime.rememberUpdatedState(item)
+    DisposableEffect(Unit) {
         onDispose {
-            if (session.item?.uri == item.uri && session.mode == VideoSession.Mode.FULL) {
+            if (session.item?.uri == current.uri && session.mode == VideoSession.Mode.FULL) {
                 if (session.wantsToPlay) session.mode = VideoSession.Mode.FLOATING else session.close()
             }
         }
