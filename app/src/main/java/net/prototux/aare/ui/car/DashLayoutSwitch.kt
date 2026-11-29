@@ -117,7 +117,9 @@ internal fun BoxScope.DashLayoutPicker(state: CarUiState, actions: CarActions) {
     Column(
         Modifier.align(Alignment.Center).widthIn(min = 260.dp, max = 420.dp).heightIn(max = 480.dp)
             .clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(vertical = 12.dp).verticalScroll(rememberScrollState()),
+            .padding(vertical = 12.dp).verticalScroll(rememberScrollState())
+            // Its own knob pane over the dashboard: turning goes round the choices, a press picks one.
+            .rotaryArea(floating = true),
     ) {
         Text(stringResource(R.string.dash_layout_switch), style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
