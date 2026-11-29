@@ -61,6 +61,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.animation.core.Animatable
+import net.prototux.aare.media.Island
+import net.prototux.aare.media.islandHide
+import net.prototux.aare.media.islandShow
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawOutline
@@ -881,13 +886,32 @@ val LocalMediaCardBackdrop = staticCompositionLocalOf<(@Composable (modifier: Mo
 private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, modifier: Modifier) {
     val np = state.nowPlaying
     val media = state.app(np?.appId ?: state.activeMediaAppId)
-    Card(modifier, onClick = { media?.let(actions::openApp) ?: actions.openLauncher() }) { BoxWithConstraints(Modifier.fillMaxSize()) {
+    // With the visualizer behind it, the buttons float as an island that sinks away when idle, as on
+    // now playing: the knob or a new track brings it back, and so does a tap while it's down (the
+    // next tap opens the player).
+    val backdropOn = LocalMediaCardBackdrop.current != null && !compact && np != null
+    var wokeAt by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    var awake by remember { mutableStateOf(true) }
+    // Whether the island is drawn: not on a narrow card, which keeps its fixed buttons.
+    var hasIsland by remember { mutableStateOf(false) }
+    LaunchedEffect(np?.title, np?.playing) { wokeAt = android.os.SystemClock.elapsedRealtime() }
+    // Knob and keys only: a touch's down would wake it before the tap could tell it was asleep.
+    LaunchedEffect(CarFocusVisibility.inputAt) { if (CarFocusVisibility.inputAt != 0L && CarFocusVisibility.keyInput) wokeAt = android.os.SystemClock.elapsedRealtime() }
+    LaunchedEffect(wokeAt) {
+        awake = true
+        delay(CARD_ISLAND_MS)
+        awake = false
+    }
+    val open = { media?.let(actions::openApp) ?: actions.openLauncher() }
+    Card(modifier, onClick = { if (hasIsland && !awake) wokeAt = android.os.SystemClock.elapsedRealtime() else open() }) { BoxWithConstraints(Modifier.fillMaxSize()) {
         // A narrow card: less padding, smaller art and buttons (three always fit), and the visualizer in the
         // space between the art and the title instead of behind the text and buttons.
         val narrow = !compact && maxWidth < 280.dp
         val pad = if (narrow) 14.dp else 24.dp
         val buttonSize = minOf(LocalCarDimens.current.touchTarget, (maxWidth - pad * 2) / 3)
         val backdrop = LocalMediaCardBackdrop.current
+        val island = backdropOn && !narrow
+        SideEffect { hasIsland = island }
         if (np?.art != null && !compact) {
             Image(np.art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.35f)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.surfaceContainer))))
@@ -943,11 +967,38 @@ private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, 
                     )
                     Spacer(Modifier.height(if (narrow) 8.dp else 12.dp))
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { MediaButtons(np, actions, buttonSize) }
+                if (island) {
+                    CardIsland(np, actions, buttonSize, awake, Modifier.fillMaxWidth())
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { MediaButtons(np, actions, buttonSize) }
+                }
             }
         }
     } }
 }
+
+/** The media card's buttons as a floating island ([Island]): up and unfolded while [awake], folded and sunk away otherwise. Keeps its height either way, so nothing moves. */
+@Composable
+private fun CardIsland(np: NowPlaying?, actions: CarActions, size: Dp, awake: Boolean, modifier: Modifier) {
+    val unfold = remember { Animatable(1f) }
+    val rise = remember { Animatable(1f) }
+    LaunchedEffect(awake) { if (awake) islandShow(rise, unfold) else islandHide(rise, unfold) }
+    Box(modifier.height(size + 8.dp), contentAlignment = Alignment.Center) {
+        Island(
+            unfold = { unfold.value }, rise = { rise.value }, fromTop = false,
+            pillHeight = size, centerSize = size + 8.dp,
+            pillColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f),
+            start = { RoundIcon(Icons.Rounded.SkipPrevious, stringResource(R.string.media_action_previous), filled = false, size = size) { actions.mediaPrevious() } },
+            center = {
+                RoundIcon(if (np?.playing == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(R.string.media_action_play_pause), filled = true, size = size + 8.dp) { actions.mediaPlayPause() }
+            },
+            end = { RoundIcon(Icons.Rounded.SkipNext, stringResource(R.string.media_action_next), filled = false, size = size) { actions.mediaNext() } },
+        )
+    }
+}
+
+/** How long the media card's island stays up after the last input or track change, as on now playing. */
+private const val CARD_ISLAND_MS = 4_000L
 
 @Composable
 private fun Art(np: NowPlaying?, sizeDp: Int) {
