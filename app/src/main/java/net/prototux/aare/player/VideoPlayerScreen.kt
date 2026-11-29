@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
@@ -294,12 +295,13 @@ fun VideoPlayerScreen(
         // Back, play and forward float as an island (as on now playing) that folds and sinks away
         // with the controls; the rest fades. The island stays put, so the row leaves its room empty.
         val playFocus = remember { FocusRequester() }
+        val knob = remember { VideoKnobOrder() }
         var islandSize by remember { mutableStateOf(IntSize.Zero) }
         AnimatedVisibility(controls || driving, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Controls(item, playing, position, duration, syncMs, fit, if (zoomPct > 0) zoomPct else fillPct, onZoom = ::zoomBy, onBack = onClose, onSync = ::nudgeSync, onFit = ::nextFit,
-                onSeekTo = ::seekTo, onBarFocus = { barFocused = it }, playFocus = playFocus, islandSize = islandSize)
+                onSeekTo = ::seekTo, onBarFocus = { barFocused = it }, playFocus = playFocus, islandSize = islandSize, knob = knob)
         }
-        VideoIsland(controls || driving, playing, item.live, onStep, onPlayPause = ::playPause, onSeek = ::seek, playFocus = playFocus,
+        VideoIsland(controls || driving, playing, item.live, onStep, onPlayPause = ::playPause, onSeek = ::seek, playFocus = playFocus, knob = knob,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).onSizeChanged { islandSize = it })
     }
 }
@@ -308,7 +310,7 @@ fun VideoPlayerScreen(
 private fun Controls(
     item: VideoItem, playing: Boolean, position: Long, duration: Long, syncMs: Int, fit: VideoFit, zoomShown: Int, onZoom: (Int) -> Unit,
     onBack: () -> Unit, onSync: (Int) -> Unit, onFit: () -> Unit,
-    onSeekTo: (Long) -> Unit, onBarFocus: (Boolean) -> Unit, playFocus: FocusRequester, islandSize: IntSize,
+    onSeekTo: (Long) -> Unit, onBarFocus: (Boolean) -> Unit, playFocus: FocusRequester, islandSize: IntSize, knob: VideoKnobOrder,
 ) {
     // The controls leaving take the focus with them.
     DisposableEffect(Unit) { onDispose { onBarFocus(false) } }
@@ -344,7 +346,8 @@ private fun Controls(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 // Picture size, on the left: pressing goes fit, zoom, stretch.
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-                    CircleButton(Icons.Rounded.AspectRatio, stringResource(R.string.video_fit_change), onClick = onFit)
+                    CircleButton(Icons.Rounded.AspectRatio, stringResource(R.string.video_fit_change), onClick = onFit,
+                        modifier = if (fit == VideoFit.ZOOM) Modifier else knob.leftEndModifier())
                     Column(Modifier.padding(horizontal = 8.dp)) {
                         Text(stringResource(R.string.video_fit_label), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
                         Text(stringResource(when (fit) { VideoFit.FIT -> R.string.video_fit_fit; VideoFit.ZOOM -> R.string.video_fit_zoom; VideoFit.STRETCH -> R.string.video_fit_stretch }) +
@@ -355,14 +358,15 @@ private fun Controls(
                     if (fit == VideoFit.ZOOM) {
                         CircleButton(Icons.Rounded.Remove, stringResource(R.string.video_zoom_out), onClick = { onZoom(-1) })
                         Spacer(Modifier.width(4.dp))
-                        CircleButton(Icons.Rounded.Add, stringResource(R.string.video_zoom_in), onClick = { onZoom(1) })
+                        CircleButton(Icons.Rounded.Add, stringResource(R.string.video_zoom_in), onClick = { onZoom(1) }, modifier = knob.leftEndModifier())
                     }
                 }
                 // The island's place (see VideoIsland), so the groups either side keep theirs.
                 with(LocalDensity.current) { Spacer(Modifier.size(islandSize.width.toDp(), islandSize.height.toDp())) }
                 // Sound sync, on the right: earlier, the offset, later.
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    CircleButton(Icons.Rounded.Remove, stringResource(R.string.video_sync_earlier), onClick = { onSync(-SYNC_STEP_MS) })
+                    CircleButton(Icons.Rounded.Remove, stringResource(R.string.video_sync_earlier), onClick = { onSync(-SYNC_STEP_MS) },
+                        modifier = Modifier.focusRequester(knob.syncStart).focusProperties { previous = knob.islandEnd })
                     Column(Modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.video_sync_label), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
                         Text(if (syncMs == 0) "0 ms" else "%+d ms".format(syncMs), color = Color.White, style = MaterialTheme.typography.labelLarge)
@@ -379,7 +383,9 @@ private fun Controls(
  * [shown]; otherwise the sides fold into play and it sinks off the bottom, where touches can't hit it.
  */
 @Composable
-private fun VideoIsland(shown: Boolean, playing: Boolean, live: Boolean, onStep: ((Int) -> Unit)?, onPlayPause: () -> Unit, onSeek: (Long) -> Unit, playFocus: FocusRequester, modifier: Modifier) {
+private fun VideoIsland(shown: Boolean, playing: Boolean, live: Boolean, onStep: ((Int) -> Unit)?, onPlayPause: () -> Unit, onSeek: (Long) -> Unit, playFocus: FocusRequester, knob: VideoKnobOrder, modifier: Modifier) {
+    // Live without a list to step through: play is the island's only button, first and last.
+    val playOnly = live && onStep == null
     val touch = LocalCarDimens.current.touchTarget
     val unfold = remember { Animatable(if (shown) 1f else 0f) }
     val rise = remember { Animatable(if (shown) 1f else 0f) }
@@ -389,16 +395,17 @@ private fun VideoIsland(shown: Boolean, playing: Boolean, live: Boolean, onStep:
         pillHeight = touch + 8.dp, centerSize = touch + 16.dp, pillColor = Color.Black.copy(alpha = 0.55f),
         // Live: the channels either side instead of seeking (when picked from a list).
         start = {
-            if (!live) CircleButton(Icons.Rounded.Replay10, stringResource(R.string.video_back_10), onClick = { onSeek(-SEEK_MS) })
-            else if (onStep != null) CircleButton(Icons.Rounded.SkipPrevious, stringResource(R.string.live_tv_previous_channel), onClick = { onStep(-1) })
+            if (!live) CircleButton(Icons.Rounded.Replay10, stringResource(R.string.video_back_10), onClick = { onSeek(-SEEK_MS) }, modifier = knob.islandStartModifier())
+            else if (onStep != null) CircleButton(Icons.Rounded.SkipPrevious, stringResource(R.string.live_tv_previous_channel), onClick = { onStep(-1) }, modifier = knob.islandStartModifier())
         },
         center = {
             CircleButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (playing) R.string.video_pause else R.string.video_play),
-                onClick = onPlayPause, filled = true, size = touch + 16.dp, modifier = Modifier.focusRequester(playFocus))
+                onClick = onPlayPause, filled = true, size = touch + 16.dp,
+                modifier = Modifier.focusRequester(playFocus).then(if (playOnly) knob.islandStartModifier().then(knob.islandEndModifier()) else Modifier))
         },
         end = {
-            if (!live) CircleButton(Icons.Rounded.Forward10, stringResource(R.string.video_forward_10), onClick = { onSeek(SEEK_MS) })
-            else if (onStep != null) CircleButton(Icons.Rounded.SkipNext, stringResource(R.string.live_tv_next_channel), onClick = { onStep(1) })
+            if (!live) CircleButton(Icons.Rounded.Forward10, stringResource(R.string.video_forward_10), onClick = { onSeek(SEEK_MS) }, modifier = knob.islandEndModifier())
+            else if (onStep != null) CircleButton(Icons.Rounded.SkipNext, stringResource(R.string.live_tv_next_channel), onClick = { onStep(1) }, modifier = knob.islandEndModifier())
         },
     )
 }
@@ -470,4 +477,23 @@ internal fun SessionPicture(fit: VideoFit, zoomPct: Int, modifier: Modifier, onF
         onRelease = { f -> (f.tag as? androidx.media3.exoplayer.ExoPlayer)?.clearVideoSurfaceView(f.surface); f.tag = null },
         modifier = modifier,
     )
+}
+
+/**
+ * The knob's way through the player's controls. The island is drawn apart from the rest (it floats
+ * over them), so on its own the knob would reach it last; these put it in its place on screen:
+ * picture size, then back / play / forward, then the sound sync.
+ */
+internal class VideoKnobOrder {
+    val leftEnd = FocusRequester()
+    val islandStart = FocusRequester()
+    val islandEnd = FocusRequester()
+    val syncStart = FocusRequester()
+
+    /** The last control left of the island. */
+    fun leftEndModifier(): Modifier = Modifier.focusRequester(leftEnd).focusProperties { next = islandStart }
+    /** The island's first button. */
+    fun islandStartModifier(): Modifier = Modifier.focusRequester(islandStart).focusProperties { previous = leftEnd }
+    /** The island's last button. */
+    fun islandEndModifier(): Modifier = Modifier.focusRequester(islandEnd).focusProperties { next = syncStart }
 }
