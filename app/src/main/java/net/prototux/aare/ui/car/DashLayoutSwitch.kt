@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.prototux.aare.R
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -112,18 +118,27 @@ internal fun BoxScope.DashLayoutPicker(state: CarUiState, actions: CarActions) {
     if (!open) return
     BackHandler { state.layoutPickerOpen = false }
     val active = state.activeDashLayoutId()
-    val choices = listOf<Pair<String?, String>>(null to stringResource(R.string.dash_layout_automatic)) +
+    // The dashboard's own area, as the car last drew it (the screen if not measured yet).
+    val entry = state.headUnitKey?.let { state.dashLayouts.forHeadUnit(it) }
+    val w = (entry?.contentWidthDp?.takeIf { it > 0 } ?: state.screenWidthDp).toFloat().coerceAtLeast(1f)
+    val h = (entry?.contentHeightDp?.takeIf { it > 0 } ?: state.screenHeightDp).toFloat().coerceAtLeast(1f)
+    val automatic = remember(w, h, state.dashboardCards, state.dashboardMapBig) {
+        defaultDashLayout(w, h, cardOrder = state.dashboardCards.map { it.id }, mapBig = state.dashboardMapBig)
+    }
+    class Choice(val id: String?, val name: String, val root: DashNode, val starred: Boolean)
+    val choices = listOf(Choice(null, stringResource(R.string.dash_layout_automatic), automatic, false)) +
         // The layout shown now stays on the list even when it isn't starred, so it's marked.
         (state.pickableDashLayouts() + state.savedDashLayouts().filter { it.id == active })
-            .distinctBy { it.id }.map { it.id to it.name }
+            .distinctBy { it.id }.map { Choice(it.id, it.name, it.root, it.favorite) }
     fun pick(id: String?) {
         state.layoutPickerOpen = false
         if (id != active) actions.switchDashLayout(id)
     }
+    val list = rememberLazyListState()
     // The knob drives the picker itself, not the focus: the dashboard's cards behind it would take
     // the focus back (its starting point), so turns and tilts move a cursor here and a press picks.
     // It starts on the layout shown now.
-    var cursor by remember { mutableIntStateOf(choices.indexOfFirst { it.first == active }.coerceAtLeast(0)) }
+    var cursor by remember { mutableIntStateOf(choices.indexOfFirst { it.id == active }.coerceAtLeast(0)) }
     DisposableEffect(choices.size) {
         val handler: (KeyEvent) -> Boolean? = { e ->
             val down = e.type == KeyEventType.KeyDown
@@ -131,42 +146,34 @@ internal fun BoxScope.DashLayoutPicker(state: CarUiState, actions: CarActions) {
                 Key.Tab -> { if (down) cursor = (cursor + if (e.isShiftPressed) -1 else 1).mod(choices.size); true }
                 Key.DirectionDown, Key.DirectionRight -> { if (down) cursor = (cursor + 1).mod(choices.size); true }
                 Key.DirectionUp, Key.DirectionLeft -> { if (down) cursor = (cursor - 1).mod(choices.size); true }
-                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (!down) pick(choices[cursor].first); true }
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (!down) pick(choices[cursor].id); true }
                 else -> null
             }
         }
         CarKnobCapture.handler = handler
         onDispose { if (CarKnobCapture.handler === handler) CarKnobCapture.handler = null }
     }
+    LaunchedEffect(cursor) { list.animateScrollToItem(cursor) }
     Box(
         Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.4f)).pointerInput(Unit) {
             awaitEachGesture { awaitFirstDown(); state.layoutPickerOpen = false }
         },
     )
     Column(
-        Modifier.align(Alignment.Center).widthIn(min = 260.dp, max = 420.dp).heightIn(max = 480.dp)
+        Modifier.align(Alignment.Center).fillMaxWidth(0.92f)
             .clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(vertical = 12.dp).verticalScroll(rememberScrollState()),
+            .padding(vertical = 12.dp),
     ) {
         Text(stringResource(R.string.dash_layout_switch), style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        choices.forEachIndexed { i, (id, name) ->
-            val selected = id == active
-            val knobOn = i == cursor && CarFocusVisibility.keyInput
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(MaterialTheme.shapes.medium)
-                    .background(if (knobOn) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                    .carClickable(MaterialTheme.shapes.medium, highlight = false) { pick(id) }
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start,
-            ) {
-                Box(Modifier.size(24.dp)) {
-                    if (selected) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
+        // About four layouts across, whatever the screen.
+        BoxWithConstraints {
+            val thumb = (maxWidth * 0.22f).coerceIn(160.dp, 360.dp)
+            LazyRow(state = list, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(choices) { i, c ->
+                    DashLayoutTile(c.name, c.root, w, h, current = c.id == active, knobOn = i == cursor && CarFocusVisibility.keyInput, starred = c.starred,
+                        thumbWidth = thumb, modifier = Modifier.carClickable(RoundedCornerShape(16.dp), highlight = false) { pick(c.id) })
                 }
-                Spacer(Modifier.width(12.dp))
-                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             }
         }
     }
