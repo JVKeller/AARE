@@ -573,7 +573,7 @@ class DashLayoutTest {
     }
 
     @Test
-    fun homeOnTheDashboardOpensThePickerOnceALayoutIsSaved() {
+    fun theLayoutPickerIsThereOnceALayoutIsSaved() {
         val car = HeadUnitKey("Mazda Connect", 1700, 640)
         val state = CarUiState().apply { headUnitName = car.headUnitName; screenWidthDp = car.widthDp; screenHeightDp = car.heightDp }
         assertFalse(state.canPickDashLayout())

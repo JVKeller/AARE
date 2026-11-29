@@ -75,7 +75,6 @@ import net.prototux.aare.aap.channels.WifiProjectionChannel
 import net.prototux.aare.DiagLog
 import net.prototux.aare.KnownHeadUnits
 import net.prototux.aare.ui.car.homePressed
-import net.prototux.aare.ui.car.canPickDashLayout
 import net.prototux.aare.ui.car.switchToNextDashLayout
 import net.prototux.aare.PinnedHeadUnits
 import net.prototux.aare.audio.AudioPolicySource
@@ -925,17 +924,12 @@ class CarSession(
         }
     }
 
-    /** HOME goes to the dashboard, or from it to the layout picker (with saved layouts) or the app list; held, it hands the screen back to the car. */
+    /** HOME: the app list from the dashboard, the dashboard (with its layout picker) from elsewhere; held, it hands the screen back to the car. */
     private val homeKey = LongPressKey(onPress = ::home, onLongPress = ::exitToCar)
 
-    /** Home, like the rail's menu button: already there, the layout picker (see homePressed) or the app list (and closes it again). */
+    /** Home, like the rail's menu button: see homePressed. */
     private fun home() {
-        val ui = runtime.ui
-        when {
-            ui.screen == CarScreen.Dashboard && ui.canPickDashLayout() -> ui.homePressed(runtime.actions)
-            ui.screen == CarScreen.Dashboard -> runtime.actions.openLauncher()
-            else -> runtime.actions.goHome()
-        }
+        runtime.ui.homePressed(runtime.actions)
     }
 
     /**
