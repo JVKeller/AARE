@@ -120,14 +120,29 @@ data class VideoItem(val uri: String, val title: String, val subtitle: String? =
 @Composable
 fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, settings: Settings, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    // One player per video: it's released when the video closes (below), never reused after that.
-    val player = remember(item.uri) { CarVideoPlayer.create(context) }
-    var playing by remember { mutableStateOf(false) }
-    var ratio by remember { mutableFloatStateOf(16f / 9f) }
-    var position by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var buffering by remember { mutableStateOf(true) }
+    // The video's player lives in VideoSession, so it can carry on in the floating window or the
+    // dashboard's card after this view goes.
+    val session = VideoSession
+    LaunchedEffect(item.uri) {
+        session.open(context, item, settings)
+        session.mode = VideoSession.Mode.FULL
+    }
+    // Leaving this view (Back, or another app) while the video plays: it carries on in the floating
+    // window. Paused or ended, it closes, keeping its place.
+    DisposableEffect(item.uri) {
+        onDispose {
+            if (session.item?.uri == item.uri && session.mode == VideoSession.Mode.FULL) {
+                if (session.wantsToPlay) session.mode = VideoSession.Mode.FLOATING else session.close()
+            }
+        }
+    }
+    val player = session.player?.takeIf { session.item?.uri == item.uri }
+    val playing = session.playing
+    val ratio = session.ratio
+    val position = session.position
+    val duration = session.duration
+    val error = session.error
+    val buffering = player == null || session.buffering
     /** Bumped on every key or touch: shows the controls for a while. */
     var pokes by remember { mutableIntStateOf(0) }
     var controls by remember { mutableStateOf(true) }
@@ -142,81 +157,7 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
     /** Clicks in a row the same way (each within [SCRUB_STREAK_MS] of the last): the step grows with it. */
     var scrubStreak by remember { mutableIntStateOf(0) }
     var scrubDir by remember { mutableIntStateOf(0) }
-
-    DisposableEffect(item.uri) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize.width > 0 && videoSize.height > 0) ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
-            }
-            override fun onPlaybackStateChanged(state: Int) {
-                buffering = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
-                if (state == Player.STATE_READY) duration = player.duration.coerceAtLeast(0L)
-                if (state == Player.STATE_ENDED) controls = true
-            }
-            override fun onPlayerError(e: PlaybackException) { error = e.errorCodeName }
-        }
-        player.addListener(listener)
-        CarPlayerAudio.setActive(true)
-        DiagLog.add("car video: playing ${item.title}")
-        CarVideoPlayer.syncMs = settings.videoSyncMs
-        onDispose {
-            // Only once it started: a video closed while its stream was still being asked for keeps its place.
-            if (player.currentMediaItem != null) VideosMemory.save(item.uri, player.currentPosition, player.duration, player.playWhenReady, player.playbackState == Player.STATE_ENDED)
-            player.removeListener(listener)
-            player.release()
-            CarPlayerAudio.setActive(false)
-            CarPlayerAudio.setPlaying(false)
-        }
-    }
-    // What to play: the URI, or for Jellyfin what the server says (the file, or a re-encode).
-    LaunchedEffect(item.uri) {
-        var url = item.uri
-        var hls = false
-        var headers: Map<String, String>? = null
-        val id = item.jellyfinId
-        val account = if (id != null) JellyfinAccount.load(settings) else null
-        if (id != null && account != null) {
-            val client = JellyfinClient(account)
-            headers = client.playbackHeaders()
-            withContext(Dispatchers.IO) { runCatching { client.stream(id, settings.jellyfinMaxKbps, java.util.Locale.getDefault().isO3Language) } }
-                .onSuccess { s ->
-                    url = s.url
-                    hls = s.playSessionId != null
-                    DiagLog.add("car video: Jellyfin, ${s.note}")
-                    s.playSessionId?.let { session -> encodings[player] = { runCatching { client.stopEncoding(session) } } }
-                }
-                .onFailure { DiagLog.add("car video: Jellyfin didn't say how to play it (${it.message}), playing the file as it is") }
-        }
-        val media = MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).build())
-        if (hls) media.setMimeType(MimeTypes.APPLICATION_M3U8)
-        val h = headers
-        if (h != null) {
-            // Jellyfin: every request (playlists, segments, the file) carries the sign-in.
-            val http = DefaultHttpDataSource.Factory().setDefaultRequestProperties(h).setAllowCrossProtocolRedirects(true)
-            player.setMediaSource(DefaultMediaSourceFactory(http).createMediaSource(media.build()))
-        } else player.setMediaItem(media.build())
-        val resume = VideosMemory.resumeAt(item.uri)
-        if (resume > 0) {
-            player.seekTo(resume)
-            DiagLog.add("car video: carrying on from ${formatTime(resume)}")
-        }
-        player.prepare()
-        player.playWhenReady = VideosMemory.wasPlaying(item.uri)
-    }
-    // A server re-encode ends with the video.
-    DisposableEffect(player) {
-        onDispose { encodings.remove(player)?.let { stop -> Thread(stop, "jellyfin-stop").start() } }
-    }
-    // On the phone's speaker only when no car takes the sound.
-    LaunchedEffect(player) { CarPlayerAudio.toCar.collect { player.volume = if (it) 0f else 1f } }
-    LaunchedEffect(player) {
-        while (true) {
-            position = player.currentPosition.coerceAtLeast(0L)
-            if (player.duration > 0) duration = player.duration
-            delay(500)
-        }
-    }
+    LaunchedEffect(session.ended) { if (session.ended > 0) controls = true }
     // Controls fade a few seconds after the last key, unless paused.
     LaunchedEffect(pokes, playing) {
         controls = true
@@ -226,10 +167,7 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
     }
 
     fun seek(ms: Long) {
-        val d = player.duration
-        val to = (player.currentPosition + ms).coerceAtLeast(0L).let { if (d > 0) it.coerceAtMost(d) else it }
-        player.seekTo(to)
-        position = to
+        session.seekBy(ms)
         pokes++
     }
     /**
@@ -257,8 +195,7 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
         seek(dir * total)
     }
     fun seekTo(ms: Long) {
-        player.seekTo(ms.coerceAtLeast(0L))
-        position = ms.coerceAtLeast(0L)
+        session.seekTo(ms)
         pokes++
     }
     fun nudgeSync(ms: Int) {
@@ -278,11 +215,7 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
         pokes++
     }
     fun playPause() {
-        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-        // Held back by another app's sound (the keyboard's voice typing can keep it for a minute):
-        // play means play, so take the phone's audio focus back instead of toggling.
-        if (CarVideoPlayer.heldBack(player)) CarVideoPlayer.retakeFocus(player)
-        else player.playWhenReady = !player.playWhenReady
+        session.playPause()
         pokes++
     }
 
@@ -309,8 +242,8 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
                 }
                 when (code) {
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> if (!down) playPause()
-                    KeyEvent.KEYCODE_MEDIA_PLAY -> if (!down && (!player.playWhenReady || CarVideoPlayer.heldBack(player))) playPause()
-                    KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> if (!down && player.playWhenReady) { player.playWhenReady = false; pokes++ }
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> if (!down && !session.wantsToPlay) playPause()
+                    KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> if (!down && session.wantsToPlay) { session.pause(); pokes++ }
                     KeyEvent.KEYCODE_MEDIA_REWIND -> if (down) seek(-SEEK_MS)
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (down) seek(SEEK_MS)
                     KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (!down) seek(-BIG_SEEK_MS)
@@ -337,15 +270,10 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
 
     Box(modifier.background(Color.Black).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { pokes++ }) {
         when {
-            error != null -> Placeholder(stringResource(R.string.video_error, error!!), loading = false, icon = Icons.Rounded.Movie)
+            error != null -> Placeholder(stringResource(R.string.video_error, error), loading = false, icon = Icons.Rounded.Movie)
             driving -> Placeholder(stringResource(R.string.video_paused_driving), loading = false, icon = Icons.Rounded.Movie)
             else -> {
-                AndroidView(
-                    factory = { ctx -> VideoFrame(ctx).also { player.setVideoSurfaceView(it.surface) } },
-                    update = { it.ratio = ratio; it.fit = fit; it.zoomPct = zoomPct; it.onFillPct = { pct -> fillPct = pct } },
-                    onRelease = { player.clearVideoSurfaceView(it.surface) },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (session.mode == VideoSession.Mode.FULL) SessionPicture(fit, zoomPct, Modifier.fillMaxSize(), onFillPct = { pct -> fillPct = pct })
                 if (buffering) Placeholder("", loading = true)
             }
         }
@@ -481,8 +409,6 @@ private fun SeekBar(position: Long, duration: Long, onSeekTo: (Long) -> Unit, on
 private const val SEEK_MS = 10_000L
 /** Clicks closer together than this keep a scrub's step growing. */
 private const val SCRUB_STREAK_MS = 700L
-/** The server re-encodes running for a player, to end when it closes (main thread). */
-private val encodings = HashMap<Player, () -> Unit>()
 private const val BIG_SEEK_MS = 60_000L
 private const val CONTROLS_MS = 4_000L
 private const val SYNC_STEP_MS = 50
@@ -493,3 +419,29 @@ private val KNOB_KEYS = setOf(
     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
 )
+
+/**
+ * The session's picture ([VideoSession]), [fit] and [zoomPct] as on the full player. Only one view
+ * shows it at a time (the session's mode): the player draws into one surface.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+internal fun SessionPicture(fit: VideoFit, zoomPct: Int, modifier: Modifier, onFillPct: (Int) -> Unit = {}) {
+    val player = VideoSession.player
+    val ratio = VideoSession.ratio
+    AndroidView(
+        factory = { ctx -> VideoFrame(ctx) },
+        update = { f ->
+            f.ratio = ratio; f.fit = fit; f.zoomPct = zoomPct; f.onFillPct = onFillPct
+            // A new player (another video): the surface moves to it.
+            if (f.tag !== player) {
+                (f.tag as? androidx.media3.exoplayer.ExoPlayer)?.clearVideoSurfaceView(f.surface)
+                player?.setVideoSurfaceView(f.surface)
+                f.tag = player
+            }
+        },
+        // Clears only if it's still this surface: the next view may already have taken the picture.
+        onRelease = { f -> (f.tag as? androidx.media3.exoplayer.ExoPlayer)?.clearVideoSurfaceView(f.surface); f.tag = null },
+        modifier = modifier,
+    )
+}

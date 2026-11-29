@@ -38,6 +38,8 @@ private val SPLIT_SNAP_RATIOS = floatArrayOf(0f, 1f / 3f, 0.5f, 2f / 3f, 1f)
 private val SPLIT_SECONDARY_KINDS = setOf(
     CarAppKind.MEDIA, CarAppKind.PHONE, CarAppKind.MESSAGING, CarAppKind.BROWSER,
     CarAppKind.CAR_DATA, CarAppKind.SETTINGS, CarAppKind.NOTIFICATIONS,
+    // AARE's own player: the floating video docks here (see VideoFloating).
+    CarAppKind.VIDEOS,
 )
 
 /** Whether [kind] may be opened in the second pane, beside whatever is already the main app. */

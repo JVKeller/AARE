@@ -24,7 +24,9 @@ enum class DashCard(
     /** Fuel, range, odometer, tyres, doors…: what the car sends, if anything. */
     VEHICLE("vehicle"),
     /** The playing app's queue: what's next, press a track to play it. */
-    QUEUE("queue");
+    QUEUE("queue"),
+    /** AARE's video player, docked from its floating window (parked only). */
+    VIDEO("video");
 
     companion object {
         /** The cards of a saved list of ids, in order: unknown ids dropped, each card once. */
