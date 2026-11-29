@@ -166,6 +166,8 @@ class CarUiState {
     internal var dashLayouts by mutableStateOf(DashLayoutStore())
     /** The dashboard uses this car's chosen layout ([dashLayouts]); false: always the automatic one. */
     var dashboardCustom by mutableStateOf(false)
+    /** Home from an app opens the layout picker, with the dashboard on Custom (Settings.dashboardAskOnHome). */
+    var dashboardAskOnHome by mutableStateOf(true)
 
     /**
      * Whether the dashboard can show [card]: in the automatic card list, or in this car's chosen layout.

@@ -982,6 +982,7 @@ private fun CarScreenSettings(settings: Settings, refresh: Int) {
     var cards by remember { mutableStateOf(DashCard.parse(settings.dashboardCards)) }
     var mapBig by remember { mutableStateOf(settings.dashboardMapBig) }
     var dashCustom by remember { mutableStateOf(settings.dashboardCustom) }
+    var askOnHome by remember { mutableStateOf(settings.dashboardAskOnHome) }
     var passenger by remember { mutableStateOf(settings.ignoreDriving) }
     var weather by remember { mutableStateOf(settings.showWeather) }
     var agendaCount by remember { mutableStateOf(settings.calendarAgendaCount) }
@@ -1066,6 +1067,10 @@ private fun CarScreenSettings(settings: Settings, refresh: Int) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
             if (dashCustom) {
+                Toggle(stringResource(R.string.dash_ask_on_home_title), stringResource(R.string.dash_ask_on_home_subtitle), askOnHome) {
+                    askOnHome = it; settings.dashboardAskOnHome = it
+                }
+                Spacer(Modifier.height(8.dp))
                 DashLayoutPhoneEditor(settings)
             } else {
                 Toggle(stringResource(R.string.dash_weather_bar_title), stringResource(R.string.dash_weather_bar_subtitle), weather) {
