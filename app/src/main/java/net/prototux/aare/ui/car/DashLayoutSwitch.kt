@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -165,15 +166,17 @@ internal fun BoxScope.DashLayoutPicker(state: CarUiState, actions: CarActions) {
         },
     )
     Column(
-        Modifier.align(Alignment.Center).fillMaxWidth(0.92f)
+        Modifier.align(Alignment.Center).fillMaxWidth(0.94f).fillMaxHeight(0.82f)
             .clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(vertical = 12.dp),
     ) {
         Text(stringResource(R.string.dash_layout_switch), style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        // About two and a half across, whatever the screen: big enough to read, and the half shows there are more.
-        BoxWithConstraints {
-            val thumb = (maxWidth * 0.36f).coerceIn(200.dp, 480.dp)
+        // Most of the screen's height, so a layout's small cards can be made out; at most about 60 %
+        // of the width, so the next one shows beside it and there's clearly more to scroll to.
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val tall = (maxHeight - NAME_ROOM) * (w / h)
+            val thumb = minOf(tall, maxWidth * 0.6f).coerceAtLeast(160.dp)
             LazyRow(state = list, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(choices) { i, c ->
                     DashLayoutTile(c.name, c.root, w, h, current = c.id == active, knobOn = i == cursor && CarFocusVisibility.keyInput, starred = c.starred,
@@ -183,3 +186,6 @@ internal fun BoxScope.DashLayoutPicker(state: CarUiState, actions: CarActions) {
         }
     }
 }
+
+/** Room under a preview for its name, and the tile's padding. */
+private val NAME_ROOM = 72.dp
