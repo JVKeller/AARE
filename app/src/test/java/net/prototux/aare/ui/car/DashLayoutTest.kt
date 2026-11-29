@@ -871,4 +871,16 @@ class DashLayoutTest {
         assertEquals(row, rows.children.first())
         assertEquals(DashCard.CLOCK.id, (rows.children.last() as DashNode.Leaf).cardId)
     }
+
+    @Test
+    fun homeAsksWhichLayoutOnlyOnCustomWithAskingOn() {
+        val car = HeadUnitKey("Mazda Connect", 1700, 640)
+        val state = CarUiState().apply { headUnitName = car.headUnitName; screenWidthDp = car.widthDp; screenHeightDp = car.heightDp }
+        state.dashLayouts = DashLayoutStore().saveLayout(car, NamedDashLayout("a", "A", DashNode.Leaf("map", DashCard.MAP.id)), activate = false)
+        assertFalse(state.asksLayoutOnHome()) // Automatic
+        state.dashboardCustom = true
+        assertTrue(state.asksLayoutOnHome())
+        state.dashboardAskOnHome = false
+        assertFalse(state.asksLayoutOnHome())
+    }
 }

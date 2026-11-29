@@ -96,17 +96,21 @@ internal fun CarUiState.canPickDashLayout(): Boolean =
 
 /**
  * Home (the car's key, the rail's Home button): on the dashboard, the app list, as before; from the
- * app list or an app, the dashboard with its layout picker open, when there's a layout to pick
- * (otherwise just the dashboard). Pressed again with the picker open, it closes it.
+ * app list or an app, the dashboard with its layout picker open, when the dashboard is on Custom,
+ * asking is on ([CarUiState.dashboardAskOnHome]) and there's a layout to pick; otherwise just the
+ * dashboard. Pressed again with the picker open, it closes it.
  */
 internal fun CarUiState.homePressed(actions: CarActions) {
     when {
         layoutPickerOpen -> layoutPickerOpen = false
         screen == CarScreen.Dashboard -> actions.openLauncher()
-        canPickDashLayout() -> openLayoutPicker(actions)
+        asksLayoutOnHome() -> openLayoutPicker(actions)
         else -> actions.goHome()
     }
 }
+
+/** Whether Home from an app asks which layout: Custom dashboard, asking on, something to pick. */
+internal fun CarUiState.asksLayoutOnHome(): Boolean = dashboardCustom && dashboardAskOnHome && canPickDashLayout()
 
 /** A long press on the Apps/Home button: the dashboard with its layout picker open. */
 internal fun CarUiState.openLayoutPicker(actions: CarActions) {

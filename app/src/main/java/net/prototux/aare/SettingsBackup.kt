@@ -51,6 +51,7 @@ object SettingsBackup {
         "dark_bar" to Type.BOOLEAN,
         "dashboard_cards" to Type.STRING,
         "dashboard_custom" to Type.BOOLEAN, // automatic or the layouts above
+        "dashboard_ask_on_home" to Type.BOOLEAN, // Home opens the layout picker
         "dashboard_layouts" to Type.STRING, // the personalized layouts, per head unit (its name and screen size, nothing secret)
         "dashboard_media_first" to Type.BOOLEAN, // before dashboard_cards, same
         "show_calendar" to Type.BOOLEAN, // before dashboard_cards, same

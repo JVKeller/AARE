@@ -289,6 +289,15 @@ class Settings(context: Context) {
             else net.prototux.aare.ui.car.DashLayoutStore.fromJson(dashboardLayouts).hasActiveLayout()
         set(v) = prefs.edit { putBoolean("dashboard_custom", v) }
 
+    /**
+     * With the dashboard on Custom: Home pressed from the app list or an app opens the layout picker
+     * (true), or goes straight to the dashboard as it was (false). A long press on Home opens the
+     * picker either way.
+     */
+    var dashboardAskOnHome: Boolean
+        get() = prefs.getBoolean("dashboard_ask_on_home", true)
+        set(v) = prefs.edit { putBoolean("dashboard_ask_on_home", v) }
+
     /** Car screen colors: follow the car's day/night signal ([THEME_AUTO]), or always [THEME_DARK] / [THEME_LIGHT]. */
     var carTheme: String
         get() = prefs.getString("car_theme", THEME_AUTO) ?: THEME_AUTO
