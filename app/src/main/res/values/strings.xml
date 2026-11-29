@@ -323,6 +323,8 @@
     <string name="dash_layout_personalize_parked">When parked, or with Passenger mode on</string>
     <string name="dash_layout_automatic">Automatic</string>
     <string name="dash_layout_switch">Dashboard layout</string>
+    <string name="dash_layout_favorite">Star</string>
+    <string name="dash_layout_unfavorite">Starred</string>
     <string name="dash_layout_name">Layout %1$d</string>
     <string name="dash_layout_new">New</string>
     <string name="dash_layout_delete">Delete</string>

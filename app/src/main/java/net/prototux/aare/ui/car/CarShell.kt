@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Smartphone
@@ -403,16 +402,11 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
         settings?.takeIf { withSettings }?.let { RailApp(it, Icons.Rounded.Settings, on(it), touch, iconSize, logoSize, onLongClick = beside(it)) { actions.openApp(it) } }
     }
     val menu: @Composable () -> Unit = {
-        if (state.screen == CarScreen.Dashboard) RailButton(Icons.Rounded.Apps, stringResource(R.string.dash_menu_apps), false, touch, iconSize) { actions.openLauncher() }
-        else RailButton(Icons.Rounded.Home, stringResource(R.string.dash_menu_home), false, touch, iconSize) { actions.goHome() }
+        // A long press: the dashboard's layout picker (see DashLayoutPicker), once there's a saved layout.
+        val pick = if (state.canPickDashLayout()) ({ state.openLayoutPicker(actions) }) else null
+        if (state.screen == CarScreen.Dashboard) RailButton(Icons.Rounded.Apps, stringResource(R.string.dash_menu_apps), false, touch, iconSize, onLongClick = pick) { actions.openLauncher() }
+        else RailButton(Icons.Rounded.Home, stringResource(R.string.dash_menu_home), false, touch, iconSize, onLongClick = pick) { actions.goHome() }
     }
-    // The dashboard's layout switch, once this car has a saved layout (see DashLayoutPicker).
-    val layouts: @Composable () -> Unit = {
-        RailButton(Icons.Rounded.SpaceDashboard, stringResource(R.string.dash_layout_switch), state.layoutPickerOpen, touch, iconSize) {
-            state.layoutPickerOpen = !state.layoutPickerOpen
-        }
-    }
-    val switch = state.showsLayoutButton()
     val mic: @Composable () -> Unit = { MicButton(state.listening, touch, iconSize, stop = state.voiceButtonIsStop) { actions.assistant() } }
     val bell = { state.apps.firstOrNull { it.kind == CarAppKind.NOTIFICATIONS }?.let(actions::openApp) }
     val container = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -428,7 +422,7 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val driverEnd: @Composable () -> Unit = { Row(horizontalArrangement = Arrangement.spacedBy(appSpacing), verticalAlignment = Alignment.CenterVertically) {
-                if (state.driverOnRight) { menu(); if (switch) layouts(); mic() } else { mic(); menu(); if (switch) layouts() }
+                if (state.driverOnRight) { menu(); mic() } else { mic(); menu() }
             } }
             // On a tight bar the weather gives up its spot first; the clock and battery stay.
             val widgets = if (tightBar) railWidgets - RailWidget.WEATHER else railWidgets
@@ -469,7 +463,6 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
                 ) { apps(fit.recentSlots, fit.settings, fit.phone) }
             }
             menu()
-            if (switch) { Spacer(Modifier.height(8.dp)); layouts() }
             Spacer(Modifier.height(8.dp))
             mic()
         }
@@ -512,12 +505,13 @@ private fun SegmentClock(time: String) {
 private fun RailButton(
     icon: ImageVector, label: String, selected: Boolean,
     size: Dp = LocalCarDimens.current.touchTarget, iconSize: Dp = LocalCarDimens.current.iconSize,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
     val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Box(
-        Modifier.size(size).clip(MaterialTheme.shapes.medium).background(bg).carClickable(MaterialTheme.shapes.medium, onClick = onClick),
+        Modifier.size(size).clip(MaterialTheme.shapes.medium).background(bg).carClickable(MaterialTheme.shapes.medium, onLongClick = onLongClick, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(iconSize))
@@ -533,7 +527,7 @@ private fun RailApp(
 ) {
     if (app?.icon == null) {
         // No custom icon to show "open beside" on; a rare fallback (an app without one at all).
-        RailButton(fallback, app?.label ?: "", selected, size, iconSize, onClick)
+        RailButton(fallback, app?.label ?: "", selected, size, iconSize, onClick = onClick)
         return
     }
     val ring = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent

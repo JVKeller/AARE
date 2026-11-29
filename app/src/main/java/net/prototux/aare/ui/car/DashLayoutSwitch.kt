@@ -40,14 +40,22 @@ import androidx.compose.ui.unit.dp
 import net.prototux.aare.R
 
 /**
- * The dashboard's quick layout switch: once a car has a saved layout, a button on the rail (or the
- * Dock's bar) opens a small picker, Automatic and each saved layout, and picking one shows it at
- * once, without the editor. The wheel's "Next layout" key (`CarKeyAction.NEXT_LAYOUT`) cycles them.
+ * The dashboard's quick layout switch: once a car has a saved layout, Home pressed on the dashboard
+ * (the car's key, or a long press on the rail's Apps/Home button or the Dock's) opens a small
+ * picker, Automatic and the layouts starred in the editor (all of them while none is), and picking
+ * one shows it at once, without the editor. Home from an app still goes straight to the dashboard.
+ * The wheel's "Next layout" key (`CarKeyAction.NEXT_LAYOUT`) cycles the same choices.
  */
 
 /** This car's saved layouts, none before the editor has saved one. */
 internal fun CarUiState.savedDashLayouts(): List<NamedDashLayout> =
     headUnitKey?.let { dashLayouts.forHeadUnit(it).layouts }.orEmpty()
+
+/** The saved layouts the picker offers: the starred ones, or all of them while none is starred. */
+internal fun CarUiState.pickableDashLayouts(): List<NamedDashLayout> {
+    val saved = savedDashLayouts()
+    return saved.filter { it.favorite }.ifEmpty { saved }
+}
 
 /** The layout the dashboard shows now: a saved one's id, or null for Automatic. */
 internal fun CarUiState.activeDashLayoutId(): String? =
@@ -58,26 +66,46 @@ internal fun CarUiState.activeDashLayoutId(): String? =
  * Nothing without a saved layout, or in the Classic look, whose home is the app grid.
  */
 internal fun CarUiState.switchToNextDashLayout(actions: CarActions) {
-    val key = headUnitKey ?: return
-    if (layout == CarLayout.CLASSIC || savedDashLayouts().isEmpty()) return
-    actions.switchDashLayout(dashLayouts.layoutAfter(key, activeDashLayoutId()))
+    if (headUnitKey == null || layout == CarLayout.CLASSIC) return
+    val choices = listOf<String?>(null) + pickableDashLayouts().map { it.id }
+    if (choices.size < 2) return
+    val i = choices.indexOf(activeDashLayoutId()).coerceAtLeast(0)
+    actions.switchDashLayout(choices[(i + 1) % choices.size])
 }
 
-/** Whether the layout button shows: on the dashboard, with a saved layout, not while editing one. */
-internal fun CarUiState.showsLayoutButton(): Boolean =
-    screen == CarScreen.Dashboard && !editingLayout && savedDashLayouts().isNotEmpty()
+/** Whether there's a layout to pick: a saved one, and a dashboard (not Classic's app grid, not while editing). */
+internal fun CarUiState.canPickDashLayout(): Boolean =
+    layout != CarLayout.CLASSIC && !editingLayout && savedDashLayouts().isNotEmpty()
+
+/**
+ * Home: from elsewhere, the dashboard; on the dashboard, the layout picker (opened or closed) when
+ * there's a layout to pick.
+ */
+internal fun CarUiState.homePressed(actions: CarActions) {
+    if (screen == CarScreen.Dashboard && canPickDashLayout()) layoutPickerOpen = !layoutPickerOpen
+    else actions.goHome()
+}
+
+/** A long press on the Apps/Home button: the dashboard with its layout picker open. */
+internal fun CarUiState.openLayoutPicker(actions: CarActions) {
+    if (!canPickDashLayout()) return
+    if (screen != CarScreen.Dashboard) actions.goHome()
+    layoutPickerOpen = true
+}
 
 /** The picker over the dashboard while [CarUiState.layoutPickerOpen]; a tap outside or Back closes it. */
 @Composable
 internal fun BoxScope.DashLayoutPicker(state: CarUiState, actions: CarActions) {
-    val open = state.layoutPickerOpen && state.showsLayoutButton()
+    val open = state.layoutPickerOpen && state.screen == CarScreen.Dashboard && state.canPickDashLayout()
     // Leaving the dashboard (or the last saved layout going) closes it for next time.
     LaunchedEffect(open) { if (!open) state.layoutPickerOpen = false }
     if (!open) return
     BackHandler { state.layoutPickerOpen = false }
     val active = state.activeDashLayoutId()
     val choices = listOf<Pair<String?, String>>(null to stringResource(R.string.dash_layout_automatic)) +
-        state.savedDashLayouts().map { it.id to it.name }
+        // The layout shown now stays on the list even when it isn't starred, so it's marked.
+        (state.pickableDashLayouts() + state.savedDashLayouts().filter { it.id == active })
+            .distinctBy { it.id }.map { it.id to it.name }
     val focus = remember { FocusRequester() }
     // The knob starts on the layout shown now.
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
