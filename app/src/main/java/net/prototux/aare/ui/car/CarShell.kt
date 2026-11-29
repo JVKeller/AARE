@@ -155,7 +155,7 @@ fun CarShell(
                     if (state.railOnRight) Rail(state, actions, horizontal = false, area)
                 }
             }
-            OverMap { DashLayoutPicker(state, actions) }
+            DashLayoutPicker(state, actions)
             overlay(Modifier.align(Alignment.BottomCenter))
             NoticeOverlay(state, actions, Modifier.align(Alignment.TopCenter))
             CallOverlay(state, actions, Modifier.align(Alignment.TopCenter))

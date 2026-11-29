@@ -87,7 +87,7 @@ internal fun DockShell(
                     if (state.driverOnRight) Dock(state, actions)
                 }
             }
-            OverMap { DashLayoutPicker(state, actions) }
+            DashLayoutPicker(state, actions)
             overlay(Modifier.align(Alignment.BottomCenter))
             NoticeOverlay(state, actions, Modifier.align(Alignment.TopCenter))
             CallOverlay(state, actions, Modifier.align(Alignment.TopCenter))
