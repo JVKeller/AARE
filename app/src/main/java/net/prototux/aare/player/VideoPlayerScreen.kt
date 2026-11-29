@@ -40,6 +40,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.foundation.layout.size
+import net.prototux.aare.media.Island
+import net.prototux.aare.media.islandShow
+import net.prototux.aare.media.islandHide
+import net.prototux.aare.ui.theme.LocalCarDimens
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -340,23 +349,28 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
                 if (buffering) Placeholder("", loading = true)
             }
         }
+        // Back, play and forward float as an island (as on now playing) that folds and sinks away
+        // with the controls; the rest fades. The island stays put, so the row leaves its room empty.
+        val playFocus = remember { FocusRequester() }
+        var islandSize by remember { mutableStateOf(IntSize.Zero) }
         AnimatedVisibility(controls || driving, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-            Controls(item, playing, position, duration, syncMs, fit, if (zoomPct > 0) zoomPct else fillPct, onZoom = ::zoomBy, onBack = onClose, onPlayPause = ::playPause, onSeek = ::seek, onSync = ::nudgeSync, onFit = ::nextFit,
-                onSeekTo = ::seekTo, onBarFocus = { barFocused = it })
+            Controls(item, playing, position, duration, syncMs, fit, if (zoomPct > 0) zoomPct else fillPct, onZoom = ::zoomBy, onBack = onClose, onSync = ::nudgeSync, onFit = ::nextFit,
+                onSeekTo = ::seekTo, onBarFocus = { barFocused = it }, playFocus = playFocus, islandSize = islandSize)
         }
+        VideoIsland(controls || driving, playing, onPlayPause = ::playPause, onSeek = ::seek, playFocus = playFocus,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).onSizeChanged { islandSize = it })
     }
 }
 
 @Composable
 private fun Controls(
     item: VideoItem, playing: Boolean, position: Long, duration: Long, syncMs: Int, fit: VideoFit, zoomShown: Int, onZoom: (Int) -> Unit,
-    onBack: () -> Unit, onPlayPause: () -> Unit, onSeek: (Long) -> Unit, onSync: (Int) -> Unit, onFit: () -> Unit,
-    onSeekTo: (Long) -> Unit, onBarFocus: (Boolean) -> Unit,
+    onBack: () -> Unit, onSync: (Int) -> Unit, onFit: () -> Unit,
+    onSeekTo: (Long) -> Unit, onBarFocus: (Boolean) -> Unit, playFocus: FocusRequester, islandSize: IntSize,
 ) {
     // The controls leaving take the focus with them.
     DisposableEffect(Unit) { onDispose { onBarFocus(false) } }
     // Each time the controls come up, the knob starts on play/pause.
-    val playFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -397,12 +411,8 @@ private fun Controls(
                         CircleButton(Icons.Rounded.Add, stringResource(R.string.video_zoom_in), onClick = { onZoom(1) })
                     }
                 }
-                CircleButton(Icons.Rounded.Replay10, stringResource(R.string.video_back_10), onClick = { onSeek(-SEEK_MS) })
-                Spacer(Modifier.width(24.dp))
-                CircleButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (playing) R.string.video_pause else R.string.video_play),
-                    onClick = onPlayPause, filled = true, modifier = Modifier.focusRequester(playFocus))
-                Spacer(Modifier.width(24.dp))
-                CircleButton(Icons.Rounded.Forward10, stringResource(R.string.video_forward_10), onClick = { onSeek(SEEK_MS) })
+                // The island's place (see VideoIsland), so the groups either side keep theirs.
+                with(LocalDensity.current) { Spacer(Modifier.size(islandSize.width.toDp(), islandSize.height.toDp())) }
                 // Sound sync, on the right: earlier, the offset, later.
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     CircleButton(Icons.Rounded.Remove, stringResource(R.string.video_sync_earlier), onClick = { onSync(-SYNC_STEP_MS) })
@@ -415,6 +425,28 @@ private fun Controls(
             }
         }
     }
+}
+
+/**
+ * Back 10 s, play/pause (bigger, in the middle) and forward 10 s as a floating island: up while
+ * [shown]; otherwise the sides fold into play and it sinks off the bottom, where touches can't hit it.
+ */
+@Composable
+private fun VideoIsland(shown: Boolean, playing: Boolean, onPlayPause: () -> Unit, onSeek: (Long) -> Unit, playFocus: FocusRequester, modifier: Modifier) {
+    val touch = LocalCarDimens.current.touchTarget
+    val unfold = remember { Animatable(if (shown) 1f else 0f) }
+    val rise = remember { Animatable(if (shown) 1f else 0f) }
+    LaunchedEffect(shown) { if (shown) islandShow(rise, unfold) else islandHide(rise, unfold) }
+    Island(
+        unfold = { unfold.value }, rise = { rise.value }, fromTop = false, modifier = modifier,
+        pillHeight = touch + 8.dp, centerSize = touch + 16.dp, pillColor = Color.Black.copy(alpha = 0.55f),
+        start = { CircleButton(Icons.Rounded.Replay10, stringResource(R.string.video_back_10), onClick = { onSeek(-SEEK_MS) }) },
+        center = {
+            CircleButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (playing) R.string.video_pause else R.string.video_play),
+                onClick = onPlayPause, filled = true, size = touch + 16.dp, modifier = Modifier.focusRequester(playFocus))
+        },
+        end = { CircleButton(Icons.Rounded.Forward10, stringResource(R.string.video_forward_10), onClick = { onSeek(SEEK_MS) }) },
+    )
 }
 
 /**
