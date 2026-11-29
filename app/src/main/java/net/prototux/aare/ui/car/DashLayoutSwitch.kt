@@ -171,9 +171,9 @@ internal fun BoxScope.DashLayoutPicker(state: CarUiState, actions: CarActions) {
     ) {
         Text(stringResource(R.string.dash_layout_switch), style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        // About four layouts across, whatever the screen.
+        // About two and a half across, whatever the screen: big enough to read, and the half shows there are more.
         BoxWithConstraints {
-            val thumb = (maxWidth * 0.22f).coerceIn(160.dp, 360.dp)
+            val thumb = (maxWidth * 0.36f).coerceIn(200.dp, 480.dp)
             LazyRow(state = list, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(choices) { i, c ->
                     DashLayoutTile(c.name, c.root, w, h, current = c.id == active, knobOn = i == cursor && CarFocusVisibility.keyInput, starred = c.starred,
