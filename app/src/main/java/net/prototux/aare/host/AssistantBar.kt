@@ -45,6 +45,11 @@ import net.prototux.aare.media.Pill
 import net.prototux.aare.ui.car.AppIcon
 import net.prototux.aare.ui.car.CarAppEntry
 import net.prototux.aare.ui.car.carClickable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import net.prototux.aare.ui.car.CarFocusVisibility
+import net.prototux.aare.ui.car.rotaryArea
 import net.prototux.aare.ui.theme.LocalCarDimens
 
 /**
@@ -87,7 +92,11 @@ internal fun AssistantBar(
         ui.railOnRight -> Modifier.padding(end = d.railWidth + 12.dp, start = 12.dp, bottom = 12.dp)
         else -> Modifier.padding(start = d.railWidth + 12.dp, end = 12.dp, bottom = 12.dp)
     }
-    Box(modifier.then(outer)) {
+    // Opened from the wheel or the knob: the knob lands on stop, so a press stops the assistant.
+    val stopFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (CarFocusVisibility.keyInput) runCatching { stopFocus.requestFocus() } }
+    // Its own knob pane over the screen, like the call strip, so the knob can reach it.
+    Box(modifier.then(outer).rotaryArea(floating = true)) {
         Column(
             Modifier.widthIn(max = 960.dp).fillMaxWidth().clip(MaterialTheme.shapes.large)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
@@ -109,7 +118,7 @@ internal fun AssistantBar(
                 // Stop: it stops the assistant, not only the bar (see CarRuntime.stopAssistant). Big and
                 // red unless the voice button itself is the stop button (Settings.assistantStopStyle).
                 // The red circle is 64 dp; the tap area keeps the car screen's full touch target.
-                Box(Modifier.size(d.touchTarget).clip(CircleShape).carClickable(CircleShape, onClick = onStop), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(d.touchTarget).clip(CircleShape).focusRequester(stopFocus).carClickable(CircleShape, onClick = onStop), contentAlignment = Alignment.Center) {
                     if (bigStop) {
                         Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Close, stringResource(R.string.assistant_stop), Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onError)
