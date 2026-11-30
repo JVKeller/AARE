@@ -182,7 +182,7 @@ class CarSession(
     private val audioOuts = java.util.concurrent.ConcurrentHashMap<AudioStreamType, CarAudioOut>()
     private val micRouter = MicRouter({ mic }, { active ->
         if (aap.state == AapSession.State.RUNNING) aap.voiceSession(active)
-        main.post { carMicOpen = active }
+        main.post { carMicOpen = active; micChanged() }
     })
     /** The car's mic for the phone's own apps (Settings.carMicForPhoneApps); null when off or the car has none. */
     private var phoneAppsMic: CarMicForApps? = null
@@ -510,7 +510,7 @@ class CarSession(
                     pausedByCar = false
                     pausedForGuidance = false
                     // Still voice typing on the phone, or just stopped: the mic closing resumes instead.
-                    if (resume && (phoneMicOpen || pausedByMic)) pausedByMic = true
+                    if (resume && (micOpen || pausedByMic)) pausedByMic = true
                     else if (resume && media.playback.value?.playing != true) media.playPause()
                 }
             }
@@ -523,43 +523,64 @@ class CarSession(
     private val audioManager = context.getSystemService(android.media.AudioManager::class.java)
     /** An app on the phone records speech (voice typing, a voice prompt), main thread. */
     private var phoneMicOpen = false
-    /** Media paused because of [phoneMicOpen], to play again when it closes (main). */
-    private var pausedByMic = false
-    /** A car app has the mic (the car takes the audio focus for that itself), main. */
+    /** A car app has the car's mic (an assistant listening), main. */
     private var carMicOpen = false
+    /** Either mic is open, as last acted on by [micChanged] (main). */
+    private var micOpen = false
+    /** Media paused because of [micOpen], to play again when it closes (main). */
+    private var pausedByMic = false
+    /** The car's media sound is faded out ([CarAudioOut]'s hush) while a mic opens; read on the audio thread. */
+    @Volatile private var hushMedia = false
+    private val unhush = Runnable { hushMedia = false }
 
     /**
      * Voice typing on the phone pauses the music. Samsung keeps the music app's focus apart from
      * the phone's own, so the keyboard's focus request never reaches it, and some apps (Claude)
-     * record without asking for focus at all. Calls are left to focus; so is our own mic for car apps.
+     * record without asking for focus at all. Calls are left to focus.
      */
     private val recordingCallback = object : android.media.AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: MutableList<android.media.AudioRecordingConfiguration>) {
             if (closed) return
-            val open = !carMicOpen && configs.any { !it.isClientSilenced && it.clientAudioSource in SPEECH_SOURCES }
-            if (open == phoneMicOpen) return
-            phoneMicOpen = open
-            main.removeCallbacks(micResume)
-            if (open) {
-                if (media.playback.value?.playing == true) {
-                    pausedByMic = true
-                    DiagLog.add("car audio: the phone's mic is recording, pausing the music")
-                    media.pause()
-                }
-            } else if (pausedByMic) {
-                // Some apps (Claude's voice input) close the mic and open it again a few seconds
-                // later: playing at once brings the music back ducked, only to cut it again.
-                DiagLog.add("car audio: the phone's mic closed, playing again in ${MIC_RESUME_DELAY_MS / 1000} s")
-                main.postDelayed(micResume, MIC_RESUME_DELAY_MS)
+            phoneMicOpen = configs.any { !it.isClientSilenced && it.clientAudioSource in SPEECH_SOURCES }
+            micChanged()
+        }
+    }
+
+    /**
+     * A mic opened or closed: the phone's (voice typing) or the car's (an assistant car app). Not
+     * every car takes the audio when its mic is in use (the Mazda doesn't), so the music pauses
+     * either way. The app's own pause takes a while to reach the car (its fade, then the capture's
+     * buffer), so the car's sound fades out at once too, for [HUSH_MS]: long enough for the pause
+     * to arrive, short enough not to cut an assistant's answer. Main thread.
+     */
+    private fun micChanged() {
+        val open = phoneMicOpen || carMicOpen
+        if (open == micOpen) return
+        micOpen = open
+        main.removeCallbacks(micResume)
+        if (open) {
+            if (media.playback.value?.playing == true) {
+                pausedByMic = true
+                hushMedia = true
+                main.removeCallbacks(unhush)
+                main.postDelayed(unhush, HUSH_MS)
+                DiagLog.add("car audio: ${if (carMicOpen) "a car app" else "the phone"} is listening, pausing the music")
+                media.pause()
             }
+        } else if (pausedByMic) {
+            // Some apps (Claude's voice input) close the mic and open it again a few seconds
+            // later: playing at once brings the music back ducked, only to cut it again.
+            DiagLog.add("car audio: the mic closed, playing again in ${MIC_RESUME_DELAY_MS / 1000.0} s")
+            main.postDelayed(micResume, MIC_RESUME_DELAY_MS)
         }
     }
     private val micResume = Runnable {
-        if (closed || phoneMicOpen || !pausedByMic) return@Runnable
+        if (closed || micOpen || !pausedByMic) return@Runnable
         pausedByMic = false
+        hushMedia = false
         // Paused by the car as well: its gain resumes.
         if (!pausedByCar && media.playback.value?.playing != true) {
-            DiagLog.add("car audio: the phone's mic stayed closed, playing again")
+            DiagLog.add("car audio: the mic stayed closed, playing again")
             media.playPause()
         }
     }
@@ -1226,7 +1247,7 @@ class CarSession(
         lateinit var out: CarAudioOut
         val silence = StartSilence.configured(wireless, guidance, aap.headUnitVersion?.first,
             vehicleOverride?.wifiMediaStartSilence, vehicleOverride?.wifiGuidanceStartSilence)
-        out = CarAudioOut(source, channel, if (guidance) guidanceFocus else mediaFocusRequests, silence, onFailed = {
+        out = CarAudioOut(source, channel, if (guidance) guidanceFocus else mediaFocusRequests, silence, hushed = { hushMedia }, onFailed = {
             main.post {
                 // Only if it's still this stream's output: a late failure (a slow Shizuku bind
                 // giving up after teardown, or after a replacement) must not start a capture
@@ -1329,7 +1350,7 @@ class CarSession(
         audioMethods.remove(channel.streamType)
         DiagLog.add("car video: the player's sound goes to the car's media channel (${cfg.samplingRate} Hz x ${cfg.numberOfChannels})")
         lateinit var out: CarAudioOut
-        out = CarAudioOut(CarPlayerAudio.Source(PcmFormat(cfg.samplingRate, cfg.numberOfChannels)), channel, mediaFocusRequests, onFailed = {
+        out = CarAudioOut(CarPlayerAudio.Source(PcmFormat(cfg.samplingRate, cfg.numberOfChannels)), channel, mediaFocusRequests, hushed = { hushMedia }, onFailed = {
             main.post { if (audioOuts.remove(channel.streamType, out)) DiagLog.add("car video: the player's sound stream stopped") }
         })
         audioOuts[channel.streamType] = out.also { it.start() }
@@ -1641,7 +1662,9 @@ class CarSession(
         private const val TAG = "AareSession"
         private const val VIDEO_FOCUS_RETRY_MS = 3_000L
         /** Wait after the phone's mic closes before playing again: Claude reopens it within ~4 s. */
-        private const val MIC_RESUME_DELAY_MS = 5_000L
+        private const val MIC_RESUME_DELAY_MS = 2_500L
+        /** How long the car's sound stays faded out after a mic opens (see micChanged). */
+        private const val HUSH_MS = 1_500L
         /** The keys that start, stop or skip media, which [onKey] ignores until there is a car screen. */
         private val MEDIA_KEYS = setOf(
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY,
