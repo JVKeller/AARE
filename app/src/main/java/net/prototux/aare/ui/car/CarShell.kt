@@ -967,6 +967,9 @@ fun AppIcon(app: CarAppEntry, sizeDp: Int) {
 /** What the host draws behind the dashboard's media card (the visualizer), or null for nothing. */
 val LocalMediaCardBackdrop = staticCompositionLocalOf<(@Composable (modifier: Modifier) -> Unit)?> { null }
 
+/** Whether that backdrop shows anything now (the visualizer's on for the card). */
+val LocalMediaCardVisualOn = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, modifier: Modifier) {
     val np = state.nowPlaying
@@ -987,6 +990,11 @@ private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, 
         delay(CARD_ISLAND_MS)
         awake = false
     }
+    // The island's animation, here so the title can follow it down (see CardIsland).
+    val unfold = remember { Animatable(1f) }
+    val rise = remember { Animatable(1f) }
+    LaunchedEffect(awake) { if (awake) islandShow(rise, unfold) else islandHide(rise, unfold) }
+    val visualOn = LocalMediaCardVisualOn.current
     val open = { media?.let(actions::openApp) ?: actions.openLauncher() }
     Card(modifier, onClick = { if (hasIsland && !awake) wokeAt = android.os.SystemClock.elapsedRealtime() else open() }) { BoxWithConstraints(Modifier.fillMaxSize()) {
         // A narrow card: less padding, smaller art and buttons (three always fit), and the visualizer in the
@@ -1035,8 +1043,14 @@ private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, 
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
+                // No visualizer behind them: the title and progress bar sink to the bottom with the
+                // island, instead of sitting over the empty space it leaves.
+                val gap = if (narrow) 8.dp else 12.dp
+                val follow = island && !visualOn
+                val drop = with(LocalDensity.current) { (buttonSize + 8.dp + gap).toPx() }
+                Column(Modifier.offset { IntOffset(0, if (follow) ((1f - rise.value).coerceIn(0f, 1f) * drop).roundToInt() else 0) }) {
                 content()
-                Spacer(Modifier.height(if (narrow) 8.dp else 12.dp))
+                Spacer(Modifier.height(gap))
                 if (np != null && np.durationMs > 0) {
                     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
                     LaunchedEffect(np.playing, np.updatedAtMs) {
@@ -1050,10 +1064,11 @@ private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, 
                         progress = { mediaProgress(np.positionMs, np.durationMs, np.playing, np.updatedAtMs, now) },
                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
                     )
-                    Spacer(Modifier.height(if (narrow) 8.dp else 12.dp))
+                    Spacer(Modifier.height(gap))
+                }
                 }
                 if (island) {
-                    CardIsland(np, actions, buttonSize, awake, Modifier.fillMaxWidth())
+                    CardIsland(np, actions, buttonSize, unfold, rise, Modifier.fillMaxWidth())
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { MediaButtons(np, actions, buttonSize) }
                 }
@@ -1062,12 +1077,14 @@ private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, 
     } }
 }
 
-/** The media card's buttons as a floating island ([Island]): up and unfolded while [awake], folded and sunk away otherwise. Keeps its height either way, so nothing moves. */
+/** The media card's buttons as a floating island ([Island]), driven by [rise] and [unfold]: up and unfolded while awake, folded and sunk away otherwise. Keeps its height either way, so nothing moves. */
 @Composable
-private fun CardIsland(np: NowPlaying?, actions: CarActions, size: Dp, awake: Boolean, modifier: Modifier) {
-    val unfold = remember { Animatable(1f) }
-    val rise = remember { Animatable(1f) }
-    LaunchedEffect(awake) { if (awake) islandShow(rise, unfold) else islandHide(rise, unfold) }
+private fun CardIsland(
+    np: NowPlaying?, actions: CarActions, size: Dp,
+    unfold: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    rise: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    modifier: Modifier,
+) {
     Box(modifier.height(size + 8.dp), contentAlignment = Alignment.Center) {
         Island(
             unfold = { unfold.value }, rise = { rise.value }, fromTop = false,

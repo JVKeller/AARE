@@ -166,6 +166,11 @@ class DefaultMediaHub(context: Context, scope: CoroutineScope) : MediaHub {
     @Composable
     override fun CardVisual(modifier: Modifier) = MediaCardVisual(this, modifier)
 
+    override val cardVisualOn: Boolean get() {
+        @Suppress("UNUSED_EXPRESSION") visualSettings // read as state, so a change of the setting recomposes
+        return settings.visualizerOnCard
+    }
+
     @Composable
     override fun DashVisual(modifier: Modifier) = MediaCardVisual(this, modifier, ownCard = true)
 
