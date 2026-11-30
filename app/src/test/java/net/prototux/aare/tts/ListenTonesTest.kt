@@ -11,7 +11,7 @@ class ListenTonesTest {
 
     @Test fun lengthIsTwoNotesAndAGap() {
         val t = ListenTones.tone(PcmFormat(16_000, 1), start = true)
-        assertEquals((16_000 * 90 / 1000 * 2 + 16_000 * 30 / 1000) * 2, t.size)
+        assertEquals((16_000 * ListenTones.NOTE_MS / 1000 * 2 + 16_000 * ListenTones.GAP_MS / 1000) * 2, t.size)
     }
 
     @Test fun edgesAreSilentSoNoClick() {
