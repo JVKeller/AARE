@@ -1,5 +1,6 @@
 package net.prototux.aare.host
 
+import androidx.compose.runtime.rememberUpdatedState
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.SurfaceHolder
@@ -238,6 +239,13 @@ private class ConnectionTemplateHost(val conn: CarAppConnection, val runtime: Ca
     private fun SizedMapSurface(modifier: Modifier) {
         val owner = remember { Any() }
         val dpi = runtime.densityDpi
+        val currentDpi = rememberUpdatedState(dpi)
+        // The surface as last offered, so a density change (a layout with its own) offers it again at the new one.
+        val offered = remember { arrayOfNulls<Any>(3) }
+        LaunchedEffect(dpi) {
+            val s = offered[0] as? android.view.Surface ?: return@LaunchedEffect
+            if (s.isValid) conn.surfaceAvailable(owner, s, offered[1] as Int, offered[2] as Int, dpi)
+        }
         AndroidView(
             // Clipped: up to Android 10 a SurfaceView punches its hole by clearing the whole canvas
             // clip, which without this erases everything drawn before it (a bar on the left, the
@@ -248,9 +256,10 @@ private class ConnectionTemplateHost(val conn: CarAppConnection, val runtime: Ca
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) = Unit
                         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                            conn.surfaceAvailable(owner, holder.surface, width, height, dpi)
+                            offered[0] = holder.surface; offered[1] = width; offered[2] = height
+                            conn.surfaceAvailable(owner, holder.surface, width, height, currentDpi.value)
                         }
-                        override fun surfaceDestroyed(holder: SurfaceHolder) = conn.surfaceDestroyed(owner)
+                        override fun surfaceDestroyed(holder: SurfaceHolder) { offered[0] = null; conn.surfaceDestroyed(owner) }
                     })
                 }
             },

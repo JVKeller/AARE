@@ -195,6 +195,20 @@ internal class DashEditor(
     /** Stars the layout shown (or takes the star off): Home's layout picker offers the starred ones. */
     fun toggleFavorite() { active?.let { save(state.dashLayouts.setFavorite(key, it.id, !it.favorite)) } }
 
+    /**
+     * The shown layout's screen density [by] steps of [DASH_DENSITY_STEP] from where it is (Auto:
+     * the car's own); the car screen follows at once (CarRuntime.applyDensity), so this is its preview.
+     */
+    fun stepDensity(by: Int) {
+        val a = active ?: return
+        val from = a.densityDpi ?: state.carDensityDpi.takeIf { it > 0 } ?: 160
+        val next = (Math.round((from + by * DASH_DENSITY_STEP) / DASH_DENSITY_STEP.toFloat()) * DASH_DENSITY_STEP).coerceIn(DASH_DENSITY_MIN, DASH_DENSITY_MAX)
+        save(state.dashLayouts.setLayoutDensity(key, a.id, next))
+    }
+
+    /** The shown layout back to Auto density: what the car reports. */
+    fun autoDensity() { active?.let { save(state.dashLayouts.setLayoutDensity(key, it.id, null)) } }
+
     fun deleteActive() { reset(); active?.let { save(state.dashLayouts.deleteLayout(key, it.id)) } }
 
     fun close() { reset(); state.editingLayout = false }
@@ -489,17 +503,24 @@ internal fun BoxScope.EditorOverlay(editor: DashEditor, geometry: DashGeometry) 
             ToolbarButton(active?.name ?: stringResource(R.string.dash_layout_automatic), null, Modifier.editorItem(editor, ORDER_BAR), editor::nextLayout)
             if (active != null) ToolbarButton(stringResource(if (active.favorite) R.string.dash_layout_unfavorite else R.string.dash_layout_favorite),
                 if (active.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, Modifier.editorItem(editor, ORDER_BAR + 1), editor::toggleFavorite)
+            // The layout's screen density: smaller, the value (pressed: back to Auto), larger.
+            if (active != null) {
+                ToolbarButton("", Icons.Rounded.Remove, Modifier.editorItem(editor, ORDER_BAR + 2)) { editor.stepDensity(-1) }
+                ToolbarButton(active.densityDpi?.let { stringResource(R.string.dash_layout_density_value, it) } ?: stringResource(R.string.dash_layout_density_auto),
+                    null, Modifier.editorItem(editor, ORDER_BAR + 3), editor::autoDensity)
+                ToolbarButton("", Icons.Rounded.Add, Modifier.editorItem(editor, ORDER_BAR + 4)) { editor.stepDensity(1) }
+            }
             // A whole column or row, then its card: easier than splitting one card after another.
-            ToolbarButton(stringResource(R.string.dash_layout_add_column), Icons.Rounded.ViewColumn, Modifier.editorItem(editor, ORDER_BAR + 2)) {
+            ToolbarButton(stringResource(R.string.dash_layout_add_column), Icons.Rounded.ViewColumn, Modifier.editorItem(editor, ORDER_BAR + 20)) {
                 editor.tooSmall = false; editor.mode = EditMode.Pick("", add = true, edge = SplitAxis.HORIZONTAL)
             }
-            ToolbarButton(stringResource(R.string.dash_layout_add_row), Icons.Rounded.TableRows, Modifier.editorItem(editor, ORDER_BAR + 3)) {
+            ToolbarButton(stringResource(R.string.dash_layout_add_row), Icons.Rounded.TableRows, Modifier.editorItem(editor, ORDER_BAR + 21)) {
                 editor.tooSmall = false; editor.mode = EditMode.Pick("", add = true, edge = SplitAxis.VERTICAL)
             }
-            ToolbarButton(stringResource(R.string.dash_layout_new), Icons.Rounded.Add, Modifier.editorItem(editor, ORDER_BAR + 4), editor::newLayoutFromCurrent)
-            if (active != null) ToolbarButton(stringResource(R.string.dash_layout_delete), Icons.Rounded.Delete, Modifier.editorItem(editor, ORDER_BAR + 5), editor::deleteActive)
-            if (editor.canUndo) ToolbarButton(stringResource(R.string.dash_layout_undo), Icons.AutoMirrored.Rounded.Undo, Modifier.editorItem(editor, ORDER_BAR + 6), editor::undo)
-            ToolbarButton(stringResource(R.string.dash_layout_done), Icons.Rounded.Check, Modifier.editorItem(editor, ORDER_BAR + 7), editor::close)
+            ToolbarButton(stringResource(R.string.dash_layout_new), Icons.Rounded.Add, Modifier.editorItem(editor, ORDER_BAR + 22), editor::newLayoutFromCurrent)
+            if (active != null) ToolbarButton(stringResource(R.string.dash_layout_delete), Icons.Rounded.Delete, Modifier.editorItem(editor, ORDER_BAR + 23), editor::deleteActive)
+            if (editor.canUndo) ToolbarButton(stringResource(R.string.dash_layout_undo), Icons.AutoMirrored.Rounded.Undo, Modifier.editorItem(editor, ORDER_BAR + 24), editor::undo)
+            ToolbarButton(stringResource(R.string.dash_layout_done), Icons.Rounded.Check, Modifier.editorItem(editor, ORDER_BAR + 25), editor::close)
         }
     }
 }
@@ -604,7 +625,7 @@ private fun ToolbarButton(label: String, icon: ImageVector?, modifier: Modifier 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-        Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1)
+        if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1)
     }
 }
 

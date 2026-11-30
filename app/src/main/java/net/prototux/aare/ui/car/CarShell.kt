@@ -625,8 +625,12 @@ internal fun Dashboard(
         // Every car also starts with the ready-made layouts (Commute, Music first), starred, once.
         val commute = stringResource(R.string.dash_layout_starter_commute)
         val musicFirst = stringResource(R.string.dash_layout_starter_music)
-        if (key != null) LaunchedEffect(key, w.roundToInt(), h.roundToInt()) {
-            val next = state.dashLayouts.rememberContentSize(key, w.roundToInt(), h.roundToInt())
+        // Remembered at the car's own density: a layout with its own density is drawn at that size scaled (contentSizeAt).
+        val drawnAt = state.densityDpi
+        val carDpi = state.carDensityDpi
+        if (key != null) LaunchedEffect(key, w.roundToInt(), h.roundToInt(), drawnAt, carDpi) {
+            val k = if (drawnAt > 0 && carDpi > 0) drawnAt.toFloat() / carDpi else 1f
+            val next = state.dashLayouts.rememberContentSize(key, (w * k).roundToInt(), (h * k).roundToInt(), carDpi)
                 .withStarterLayouts(key, starterDashLayouts(commute, musicFirst))
             if (next !== state.dashLayouts) actions.saveDashLayouts(next.toJson())
         }

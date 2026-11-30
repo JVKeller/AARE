@@ -1,5 +1,10 @@
 package net.prototux.aare.ui
 
+import net.prototux.aare.ui.car.contentSizeAt
+import net.prototux.aare.ui.car.DASH_DENSITY_STEP
+import net.prototux.aare.ui.car.DASH_DENSITY_MAX
+import net.prototux.aare.ui.car.DASH_DENSITY_MIN
+import androidx.compose.material3.Slider
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Star
 import net.prototux.aare.ui.car.MINIMIZING_CARDS
@@ -478,12 +483,13 @@ private fun PhoneLayoutEditorDialog(
     onDismiss: () -> Unit,
 ) {
     val entry = store.forHeadUnit(key)
-    val (contentW, contentH) = remember(entry.contentWidthDp, entry.contentHeightDp, key) {
-        phoneEditorContentSize(entry)
-    }
-
     var editingLayoutId by remember(key, initialLayoutId) { mutableStateOf(initialLayoutId) }
     val activeSaved = editingLayoutId?.let { id -> entry.layouts.firstOrNull { it.id == id } }
+    // The car draws a layout with a density of its own at that density: the area it gets, in dp, scales.
+    val (contentW, contentH) = remember(entry.contentWidthDp, entry.contentHeightDp, key, entry.carDensityDpi, activeSaved?.densityDpi) {
+        val (w, h) = phoneEditorContentSize(entry)
+        contentSizeAt(w, h, entry.carDensityDpi, activeSaved?.densityDpi)
+    }
     val tree: DashNode = activeSaved?.root
         ?: remember(contentW, contentH, cardOrder, mapBig) {
             defaultDashLayout(contentW, contentH, DEFAULT_GUTTER_DP, cardOrder, mapBig = mapBig)
@@ -570,6 +576,12 @@ private fun PhoneLayoutEditorDialog(
                         }
                     }
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.dash_layout_done)) }
+                }
+
+                if (activeSaved != null) {
+                    DensitySlider(activeSaved.densityDpi, entry.carDensityDpi) { dpi ->
+                        onStoreChange(store.setLayoutDensity(key, activeSaved.id, dpi))
+                    }
                 }
 
                 if (activeSaved == null) {
@@ -1286,4 +1298,36 @@ private fun cardLabel(cardId: String): String = when (cardId) {
     DashCard.QUEUE.id -> stringResource(R.string.dash_card_queue)
     DashCard.VIDEO.id -> stringResource(R.string.dash_card_video)
     else -> cardId
+}
+
+/**
+ * A layout's screen density: Auto (the car's own) at the far left, then [DASH_DENSITY_MIN] to
+ * [DASH_DENSITY_MAX] dpi in steps of [DASH_DENSITY_STEP]. Saved when the thumb is let go.
+ */
+@Composable
+private fun DensitySlider(densityDpi: Int?, carDensityDpi: Int, onChange: (Int?) -> Unit) {
+    val steps = (DASH_DENSITY_MAX - DASH_DENSITY_MIN) / DASH_DENSITY_STEP + 1 // positions after Auto
+    fun toPos(dpi: Int?) = if (dpi == null) 0f else ((dpi - DASH_DENSITY_MIN) / DASH_DENSITY_STEP + 1).toFloat()
+    fun toDpi(pos: Float): Int? = Math.round(pos).let { p -> if (p <= 0) null else DASH_DENSITY_MIN + (p - 1) * DASH_DENSITY_STEP }
+    var pos by remember(densityDpi) { mutableFloatStateOf(toPos(densityDpi)) }
+    val shown = toDpi(pos)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.dash_layout_density_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                shown?.let { stringResource(R.string.dash_layout_density_value, it) }
+                    ?: if (carDensityDpi > 0) stringResource(R.string.dash_layout_density_auto_long, carDensityDpi) else stringResource(R.string.dash_layout_density_auto_unknown),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = pos,
+            onValueChange = { pos = it },
+            onValueChangeFinished = { val dpi = toDpi(pos); if (dpi != densityDpi) onChange(dpi) },
+            valueRange = 0f..steps.toFloat(),
+            steps = steps - 1,
+        )
+        Text(stringResource(R.string.dash_layout_density_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
