@@ -72,6 +72,9 @@ interface MediaHub {
     @Composable
     fun Screen(app: MediaApp, driving: Boolean, modifier: Modifier, onShowVideo: (() -> Unit)?)
 
+    /** Whether [CardVisual] draws anything (the setting's on). Compose state. */
+    val cardVisualOn: Boolean get() = false
+
     /** The visualizer behind the dashboard's media card; nothing when it's off. */
     @Composable
     fun CardVisual(modifier: Modifier) {}

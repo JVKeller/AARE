@@ -1208,6 +1208,7 @@ class CarRuntime(
             LocalDensity provides Density(baseDensity.density, baseDensity.fontScale * ui.textScale),
             LocalCarControlScale provides ui.controlScale,
             LocalMediaCardBackdrop provides cardBackdrop,
+            net.prototux.aare.ui.car.LocalMediaCardVisualOn provides media.cardVisualOn,
             LocalDashCardHooks provides dashCardHooks,
         ) {
             CarTheme(night = ui.night, theme = ui.theme) {
