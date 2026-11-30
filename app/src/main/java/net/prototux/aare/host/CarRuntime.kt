@@ -1314,5 +1314,12 @@ class CarRuntime(
          * during a drive doesn't take the car away). Main thread.
          */
         val active: CarRuntime? get() = running.lastOrNull { it.primary } ?: running.lastOrNull()
+
+        /**
+         * The saved-layout key of the car connected now: null with no car, before its name and
+         * screen size are known, or for the on-phone preview. Compose state, read on the main thread.
+         */
+        internal val connectedHeadUnitKey: net.prototux.aare.ui.car.HeadUnitKey?
+            get() = running.lastOrNull { it.primary }?.ui?.headUnitKey
     }
 }

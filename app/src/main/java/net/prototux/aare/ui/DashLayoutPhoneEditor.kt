@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -75,6 +76,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -98,6 +100,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import net.prototux.aare.R
 import net.prototux.aare.Settings
+import net.prototux.aare.host.CarRuntime
+import net.prototux.aare.service.ProjectionService
 import net.prototux.aare.ui.car.DEFAULT_GUTTER_DP
 import net.prototux.aare.ui.car.DEFAULT_MIN_SIZES
 import net.prototux.aare.ui.car.DashCard
@@ -307,6 +311,9 @@ internal fun DashLayoutPhoneEditor(settings: Settings) {
         Spacer(Modifier.height(10.dp))
 
         val headUnits = store.knownHeadUnits()
+        // Which of them is connected now: AARE can keep several for one car (a dongle update, a new screen size).
+        val projection by ProjectionService.state.collectAsState()
+        val liveKey = if (projection.connected) CarRuntime.connectedHeadUnitKey else null
         if (headUnits.isEmpty()) {
             Text(
                 stringResource(R.string.dash_layout_phone_empty),
@@ -320,6 +327,7 @@ internal fun DashLayoutPhoneEditor(settings: Settings) {
                 }
                 HeadUnitLayoutBlock(
                     entry = store.forHeadUnit(key),
+                    connected = key == liveKey,
                     onSelect = { layoutId -> persist(store.selectLayout(key, layoutId)) },
                     onEdit = { layoutId -> editorTarget = EditorTarget(key, layoutId) },
                     onNew = {
@@ -367,6 +375,7 @@ internal fun DashLayoutPhoneEditor(settings: Settings) {
 @Composable
 private fun HeadUnitLayoutBlock(
     entry: HeadUnitLayouts,
+    connected: Boolean,
     onSelect: (String?) -> Unit,
     onEdit: (String?) -> Unit,
     onNew: () -> Unit,
@@ -378,7 +387,15 @@ private fun HeadUnitLayoutBlock(
             Icon(Icons.Rounded.DirectionsCar, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(entry.key.headUnitName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(entry.key.headUnitName, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (connected) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(CONNECTED_GREEN))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.dash_layout_hu_connected), style = MaterialTheme.typography.labelMedium, color = CONNECTED_GREEN, maxLines = 1)
+                    }
+                }
                 Text(
                     stringResource(R.string.dash_layout_hu_size, entry.key.widthDp, entry.key.heightDp),
                     style = MaterialTheme.typography.bodySmall,
@@ -1286,3 +1303,6 @@ private fun cardLabel(cardId: String): String = when (cardId) {
     DashCard.QUEUE.id -> stringResource(R.string.dash_card_queue)
     else -> cardId
 }
+
+/** The "connected now" light on a head unit: green, readable on light and dark backgrounds. */
+private val CONNECTED_GREEN = androidx.compose.ui.graphics.Color(0xFF2EA043)
