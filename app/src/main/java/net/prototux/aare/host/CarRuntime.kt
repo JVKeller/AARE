@@ -1327,6 +1327,14 @@ class CarRuntime(
     /** The whole car screen. */
     @Composable
     fun Root(modifier: Modifier = Modifier) {
+        // [modifier] insets the UI into the car's visible area, in Dp at the car's density: applied
+        // out here, so a layout with its own density doesn't shrink or grow the margins (the UI would
+        // spill into them and the car would cut it off).
+        androidx.compose.foundation.layout.Box(modifier) { RootContent() }
+    }
+
+    @Composable
+    private fun RootContent() {
         val mediaApps by media.apps.collectAsState()
         // Ambient, not reset by a nested CarTheme (the dark-bar rail calls it again): see LocalCarControlScale.
         val baseDensity = LocalDensity.current
@@ -1415,7 +1423,6 @@ class CarRuntime(
                             StandaloneAssistantBar(standalonePkg, this, mod, onClose = { ui.assistantStandalonePkg = null })
                         }
                     },
-                    modifier = modifier,
                 )
             }
         }
