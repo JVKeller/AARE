@@ -1,5 +1,7 @@
 package net.prototux.aare.ui
 
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Star
 import net.prototux.aare.ui.car.MINIMIZING_CARDS
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.Button
@@ -335,6 +337,7 @@ internal fun DashLayoutPhoneEditor(settings: Settings) {
                     },
                     onRename = { layout -> renameTarget = RenameTarget(key, layout.id, layout.name) },
                     onDelete = { layoutId -> persist(store.deleteLayout(key, layoutId)) },
+                    onStar = { layout -> persist(store.setFavorite(key, layout.id, !layout.favorite)) },
                 )
             }
         }
@@ -374,6 +377,7 @@ private fun HeadUnitLayoutBlock(
     onNew: () -> Unit,
     onRename: (NamedDashLayout) -> Unit,
     onDelete: (String) -> Unit,
+    onStar: (NamedDashLayout) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -386,11 +390,6 @@ private fun HeadUnitLayoutBlock(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            TextButton(onClick = onNew) {
-                Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.dash_layout_new))
             }
         }
 
@@ -405,6 +404,8 @@ private fun HeadUnitLayoutBlock(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
+            // Lines up with the layouts' star column: Automatic is always offered.
+            Spacer(Modifier.width(48.dp))
             IconButton(onClick = { onEdit(null) }) {
                 Icon(Icons.Rounded.Edit, stringResource(R.string.dash_layout_edit))
             }
@@ -424,6 +425,14 @@ private fun HeadUnitLayoutBlock(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                // Starred: offered by the car's layout switch (all of them while none is).
+                IconButton(onClick = { onStar(layout) }) {
+                    Icon(
+                        if (layout.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        stringResource(if (layout.favorite) R.string.dash_layout_unfavorite else R.string.dash_layout_favorite),
+                        tint = if (layout.favorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 IconButton(onClick = { onEdit(layout.id) }) {
                     Icon(Icons.Rounded.Edit, stringResource(R.string.dash_layout_edit))
                 }
@@ -434,6 +443,11 @@ private fun HeadUnitLayoutBlock(
                     Icon(Icons.Rounded.Delete, stringResource(R.string.dash_layout_delete))
                 }
             }
+        }
+        TextButton(onClick = onNew) {
+            Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.dash_layout_new))
         }
     }
 }
