@@ -23,8 +23,13 @@ internal data class NamedDashLayout(
     val id: String,
     val name: String,
     val root: DashNode,
-    /** Starred in the editor: offered by Home's layout picker (all saved layouts while none is). */
+    /** Starred in the editor: offered by the layout switch (all saved layouts while none is). */
     val favorite: Boolean = false,
+    /**
+     * The car screen's density while this layout shows, in dpi ([DASH_DENSITY_MIN]..[DASH_DENSITY_MAX]);
+     * null: Auto, what the car reports. A vehicles.json dpi still wins (see [resolveCarDensity]).
+     */
+    val densityDpi: Int? = null,
 )
 
 /**
@@ -43,6 +48,11 @@ internal data class HeadUnitLayouts(
     val contentHeightDp: Int = 0,
     /** The ready-made layouts ([starterDashLayouts]) were added once; deleting them doesn't bring them back. */
     val startersAdded: Boolean = false,
+    /**
+     * The density [contentWidthDp] x [contentHeightDp] are measured at: the car's own (Auto), so a
+     * layout with a density of its own is drawn at `content * carDensityDpi / its density`. 0 = unknown.
+     */
+    val carDensityDpi: Int = 0,
 ) {
     /** The active saved layout, or null when automatic layout is selected. */
     val activeLayout: NamedDashLayout?
@@ -103,12 +113,21 @@ internal data class DashLayoutStore(
      * Records the dashboard area last drawn for [key] (remembering the head unit too). Returns this
      * store unchanged when nothing changed, so the caller can skip saving.
      */
-    fun rememberContentSize(key: HeadUnitKey, widthDp: Int, heightDp: Int): DashLayoutStore {
+    fun rememberContentSize(key: HeadUnitKey, widthDp: Int, heightDp: Int, carDensityDpi: Int = 0): DashLayoutStore {
         if (widthDp <= 0 || heightDp <= 0) return this
         val known = rememberHeadUnit(key)
         val current = known.entries[key] ?: return this
-        if (current.contentWidthDp == widthDp && current.contentHeightDp == heightDp) return known
-        return known.copy(entries = known.entries + (key to current.copy(contentWidthDp = widthDp, contentHeightDp = heightDp)))
+        val dpi = if (carDensityDpi > 0) carDensityDpi else current.carDensityDpi
+        if (current.contentWidthDp == widthDp && current.contentHeightDp == heightDp && current.carDensityDpi == dpi) return known
+        return known.copy(entries = known.entries + (key to current.copy(contentWidthDp = widthDp, contentHeightDp = heightDp, carDensityDpi = dpi)))
+    }
+
+    /** Sets [layoutId]'s screen density (null: Auto), clamped to [DASH_DENSITY_MIN]..[DASH_DENSITY_MAX]. */
+    fun setLayoutDensity(key: HeadUnitKey, layoutId: String, densityDpi: Int?): DashLayoutStore {
+        val current = entries[key] ?: return this
+        val dpi = densityDpi?.coerceIn(DASH_DENSITY_MIN, DASH_DENSITY_MAX)
+        if (current.layouts.none { it.id == layoutId && it.densityDpi != dpi }) return this
+        return copy(entries = entries + (key to current.copy(layouts = current.layouts.map { if (it.id == layoutId) it.copy(densityDpi = dpi) else it })))
     }
 
     /**
@@ -258,7 +277,8 @@ internal data class DashLayoutStore(
                         .put("id", layout.id)
                         .put("name", layout.name)
                         .put("root", encodeNode(layout.root))
-                        .apply { if (layout.favorite) put("fav", true) },
+                        .apply { if (layout.favorite) put("fav", true) }
+                        .apply { layout.densityDpi?.let { put("dpi", it) } },
                 )
             }
             val huObj = JSONObject()
@@ -268,6 +288,7 @@ internal data class DashLayoutStore(
                 .put("layouts", layoutsJson)
             if (entry.contentWidthDp > 0 && entry.contentHeightDp > 0) huObj.put("cw", entry.contentWidthDp).put("ch", entry.contentHeightDp)
             if (entry.startersAdded) huObj.put("st", true)
+            if (entry.carDensityDpi > 0) huObj.put("dpi", entry.carDensityDpi)
             entry.activeLayoutId?.takeIf { id -> entry.layouts.any { it.id == id } }?.let {
                 huObj.put("active", it)
             }
@@ -313,14 +334,15 @@ internal data class DashLayoutStore(
                     val name = lObj.optNonBlankString("name") ?: id
                     val nodeObj = lObj.optJSONObject("root") ?: continue
                     val parsedNode = decodeNode(nodeObj, depth = 0) ?: continue
-                    layouts.add(NamedDashLayout(id, name, deduplicateLeafIds(normalizeTree(parsedNode)), favorite = lObj.optBoolean("fav", false)))
+                    layouts.add(NamedDashLayout(id, name, deduplicateLeafIds(normalizeTree(parsedNode)), favorite = lObj.optBoolean("fav", false),
+                        densityDpi = lObj.optInt("dpi", 0).takeIf { it > 0 }?.coerceIn(DASH_DENSITY_MIN, DASH_DENSITY_MAX)))
                 }
                 val rawActive = huObj.optNonBlankString("active")
                 val validActive = rawActive?.takeIf { id -> layouts.any { it.id == id } }
                 val key = HeadUnitKey(huName, w, h)
                 entries[key] = HeadUnitLayouts(key, validActive, layouts,
                     contentWidthDp = huObj.optPositiveInt("cw") ?: 0, contentHeightDp = huObj.optPositiveInt("ch") ?: 0,
-                    startersAdded = huObj.optBoolean("st", false))
+                    startersAdded = huObj.optBoolean("st", false), carDensityDpi = huObj.optInt("dpi", 0).coerceAtLeast(0))
             }
             return DashLayoutStore(entries)
         }
@@ -431,3 +453,24 @@ internal fun starterDashLayouts(commuteName: String, musicFirstName: String): Li
         DashNode.Leaf("uf-weather", DashCard.WEATHER.id),
     ), listOf(0.42f, 0.34f, 0.24f)), favorite = true),
 )
+
+/** A layout's screen density: the slider's range and step, in dpi. */
+internal const val DASH_DENSITY_MIN = 100
+internal const val DASH_DENSITY_MAX = 320
+internal const val DASH_DENSITY_STEP = 10
+
+/**
+ * The car screen's density: a vehicles.json fix for this car first (an explicit per-car repair),
+ * then the shown layout's own density, then what the car reports (or AARE's default for it).
+ */
+internal fun resolveCarDensity(vehicleDpi: Int?, layoutDpi: Int?, carDpi: Int): Int = vehicleDpi ?: layoutDpi ?: carDpi
+
+/**
+ * The dashboard area a layout is drawn in, in dp, at its own density: the area measured at the
+ * car's density, scaled. Unknown densities: as measured.
+ */
+internal fun contentSizeAt(widthDp: Float, heightDp: Float, carDensityDpi: Int, layoutDensityDpi: Int?): Pair<Float, Float> {
+    if (layoutDensityDpi == null || carDensityDpi <= 0) return widthDp to heightDp
+    val k = carDensityDpi.toFloat() / layoutDensityDpi
+    return widthDp * k to heightDp * k
+}

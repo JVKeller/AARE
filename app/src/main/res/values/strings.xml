@@ -329,6 +329,12 @@
     <string name="dash_layout_preview_subtitle">Hold the knob on the dashboard to see your starred layouts: turning tries each one, pressing keeps it, Back goes back. Off: holding the knob switches straight to the next layout.</string>
     <string name="dash_layout_button_title">Layout button on the rail</string>
     <string name="dash_layout_button_subtitle">A button above the microphone that switches layouts, for touch screens.</string>
+    <string name="dash_layout_density_value">%1$d dpi</string>
+    <string name="dash_layout_density_auto">Auto dpi</string>
+    <string name="dash_layout_density_title">Screen density</string>
+    <string name="dash_layout_density_auto_long">Auto (%1$d dpi, from the car)</string>
+    <string name="dash_layout_density_auto_unknown">Auto (from the car)</string>
+    <string name="dash_layout_density_hint">Higher makes everything on the car screen bigger. Used while this layout shows.</string>
     <string name="dash_layout_starter_commute">Commute</string>
     <string name="dash_layout_starter_music">Music first</string>
     <string name="dash_layout_favorite">Star</string>

@@ -176,6 +176,10 @@ class CarUiState {
      */
     fun dashboardUses(card: DashCard): Boolean =
         card in dashboardCards || dashboardCustom && headUnitKey?.let { key -> dashLayouts.forHeadUnit(key).activeLayout?.root?.leaves()?.any { it.cardId == card.id } } == true
+    /** The car's own screen density (dpi; 0 before the video is set up), which [screenWidthDp] is at. */
+    var carDensityDpi by mutableIntStateOf(0)
+    /** The density the car screen is drawn at now: [carDensityDpi], or the shown layout's own (see resolveCarDensity). */
+    var densityDpi by mutableIntStateOf(0)
     /** The car screen's size in dp, once the video is set up (0 before): with [headUnitName], it picks the saved layouts. */
     var screenWidthDp by mutableStateOf(0)
     var screenHeightDp by mutableStateOf(0)
@@ -281,5 +285,10 @@ interface CarActions {
 fun railGapDp(compact: Boolean, bottom: Boolean): Int = (if (compact) 6 else 8) + (if (bottom) 4 else 0)
 
 /** The saved-layout key of the car connected now, or null before the car's name and screen size are known. */
+/** The shown layout's own screen density, null for Auto (the Automatic layout, or one without). */
+internal val CarUiState.layoutDensityDpi: Int?
+    // In the editor, the layout edited shows whatever the Automatic/Custom setting.
+    get() = if (!dashboardCustom && !editingLayout) null else headUnitKey?.let { dashLayouts.forHeadUnit(it).activeLayout?.densityDpi }
+
 internal val CarUiState.headUnitKey: HeadUnitKey?
     get() = if (headUnitName.isNotBlank() && screenWidthDp > 0 && screenHeightDp > 0) HeadUnitKey(headUnitName, screenWidthDp, screenHeightDp) else null
