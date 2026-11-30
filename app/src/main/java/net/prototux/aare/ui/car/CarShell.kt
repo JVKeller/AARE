@@ -2,7 +2,6 @@ package net.prototux.aare.ui.car
 
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedContent
