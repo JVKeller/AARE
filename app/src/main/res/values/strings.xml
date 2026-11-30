@@ -325,8 +325,12 @@
     <string name="dash_layout_switch">Dashboard layout</string>
     <string name="dash_layout_add_column">Add column</string>
     <string name="dash_layout_add_row">Add row</string>
-    <string name="dash_ask_on_home_title">Ask which layout on Home</string>
-    <string name="dash_ask_on_home_subtitle">Home from an app shows your starred layouts to pick from. Off: Home goes straight to the dashboard as you left it (a long press on Home still shows them).</string>
+    <string name="dash_layout_preview_title">Preview layouts when switching</string>
+    <string name="dash_layout_preview_subtitle">Hold the knob on the dashboard to see your starred layouts: turning tries each one, pressing keeps it, Back goes back. Off: holding the knob switches straight to the next layout.</string>
+    <string name="dash_layout_button_title">Layout button on the rail</string>
+    <string name="dash_layout_button_subtitle">A button above the microphone that switches layouts, for touch screens.</string>
+    <string name="dash_layout_starter_commute">Commute</string>
+    <string name="dash_layout_starter_music">Music first</string>
     <string name="dash_layout_favorite">Star</string>
     <string name="dash_layout_unfavorite">Starred</string>
     <string name="dash_layout_name">Layout %1$d</string>

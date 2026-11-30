@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -164,8 +165,10 @@ class CarUiState {
     internal var dashLayouts by mutableStateOf(DashLayoutStore())
     /** The dashboard uses this car's chosen layout ([dashLayouts]); false: always the automatic one. */
     var dashboardCustom by mutableStateOf(false)
-    /** Home from an app opens the layout picker, with the dashboard on Custom (Settings.dashboardAskOnHome). */
-    var dashboardAskOnHome by mutableStateOf(true)
+    /** The layout switch shows a shelf and tries each layout (Settings.dashboardLayoutPreview); false: straight to the next. */
+    var dashboardLayoutPreview by mutableStateOf(true)
+    /** A layout button on the rail above the microphone (Settings.dashboardLayoutButton). */
+    var dashboardLayoutButton by mutableStateOf(false)
 
     /**
      * Whether the dashboard can show [card]: in the automatic card list, or in this car's chosen layout.
@@ -181,8 +184,12 @@ class CarUiState {
     /** The dashboard shows the layout editor. */
     var editingLayout by mutableStateOf(false)
 
-    /** The dashboard's layout picker is open (the rail's or dock's layout button), see DashLayoutSwitch. */
+    /** The dashboard's layout shelf is open (preview on), see DashLayoutSwitch. */
     var layoutPickerOpen by mutableStateOf(false)
+    /** While the shelf is open: the layout tried on the dashboard (null: Automatic). */
+    var layoutPreviewId by mutableStateOf<String?>(null)
+    /** Preview off: the name of the layout just switched to shows (and the knob switches layouts) until this time (uptime ms). */
+    var layoutNameUntil by mutableLongStateOf(0L)
     /** Set by the layout editor while it's open: Back first closes what's open in it (true if it did). */
     var layoutEditorBack: (() -> Boolean)? = null
     /** The weather next to the clock (a setting; the weather card is one of [dashboardCards]). */

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -872,15 +873,113 @@ class DashLayoutTest {
         assertEquals(DashCard.CLOCK.id, (rows.children.last() as DashNode.Leaf).cardId)
     }
 
-    @Test
-    fun homeAsksWhichLayoutOnlyOnCustomWithAskingOn() {
+    /** Actions that switch layouts like the runtime does (Custom on for a saved one), and count opening the app list. */
+    private class SwitchActions(val state: CarUiState) {
+        var launcherOpened = 0
+        val actions: CarActions = java.lang.reflect.Proxy.newProxyInstance(CarActions::class.java.classLoader, arrayOf(CarActions::class.java)) { _, m, args ->
+            when (m.name) {
+                "switchDashLayout" -> {
+                    val id = args?.get(0) as String?
+                    val key = state.headUnitKey!!
+                    state.dashLayouts = state.dashLayouts.selectLayout(key, id)
+                    if (id != null) state.dashboardCustom = true
+                }
+                "openLauncher" -> launcherOpened++
+                "goHome" -> state.screen = CarScreen.Dashboard
+            }
+            if (m.returnType == java.lang.Boolean.TYPE) false else null
+        } as CarActions
+    }
+
+    private fun carWithLayouts(vararg layouts: NamedDashLayout): CarUiState {
         val car = HeadUnitKey("Mazda Connect", 1700, 640)
-        val state = CarUiState().apply { headUnitName = car.headUnitName; screenWidthDp = car.widthDp; screenHeightDp = car.heightDp }
-        state.dashLayouts = DashLayoutStore().saveLayout(car, NamedDashLayout("a", "A", DashNode.Leaf("map", DashCard.MAP.id)), activate = false)
-        assertFalse(state.asksLayoutOnHome()) // Automatic
-        state.dashboardCustom = true
-        assertTrue(state.asksLayoutOnHome())
-        state.dashboardAskOnHome = false
-        assertFalse(state.asksLayoutOnHome())
+        return CarUiState().apply {
+            headUnitName = car.headUnitName; screenWidthDp = car.widthDp; screenHeightDp = car.heightDp
+            dashLayouts = layouts.fold(DashLayoutStore().rememberHeadUnit(car)) { s, l -> s.saveLayout(car, l, activate = false) }
+        }
+    }
+
+    @Test
+    fun homeTogglesTheDashboardAndTheAppListAndNeverPicksALayout() {
+        val state = carWithLayouts(NamedDashLayout("a", "A", DashNode.Leaf("map", DashCard.MAP.id)))
+        val fake = SwitchActions(state)
+        state.homePressed(fake.actions)
+        assertEquals(1, fake.launcherOpened)
+        assertFalse(state.layoutPickerOpen)
+        // With the shelf open, Home closes it and the layout stays as it was.
+        state.layoutSwitchPressed(fake.actions)
+        assertTrue(state.layoutPickerOpen)
+        state.layoutSwitchPressed(fake.actions) // tries the next one
+        state.homePressed(fake.actions)
+        assertFalse(state.layoutPickerOpen)
+        assertNull(state.activeDashLayoutId())
+        assertEquals(1, fake.launcherOpened)
+    }
+
+    @Test
+    fun withPreviewTheShelfTriesLayoutsAndOnlyAPressKeepsOne() {
+        val a = NamedDashLayout("a", "A", DashNode.Leaf("map", DashCard.MAP.id), favorite = true)
+        val b = NamedDashLayout("b", "B", DashNode.Leaf("media", DashCard.MEDIA.id), favorite = true)
+        val state = carWithLayouts(a, b)
+        val fake = SwitchActions(state)
+        state.layoutSwitchPressed(fake.actions)
+        assertTrue(state.layoutPickerOpen)
+        assertNull(state.layoutPreviewId) // starts on Automatic, the one shown
+        state.stepDashLayoutPreview(1, wrap = false)
+        state.stepDashLayoutPreview(1, wrap = false)
+        state.stepDashLayoutPreview(1, wrap = false) // a turn stops at the last
+        assertEquals("b", state.layoutPreviewId)
+        assertNull(state.activeDashLayoutId()) // only tried, not kept
+        state.layoutSwitchPressed(fake.actions) // the switch goes round
+        assertNull(state.layoutPreviewId)
+        state.stepDashLayoutPreview(1, wrap = false)
+        state.keepDashLayoutPreview(fake.actions)
+        assertFalse(state.layoutPickerOpen)
+        assertEquals("a", state.activeDashLayoutId())
+    }
+
+    @Test
+    fun withoutPreviewTheSwitchGoesStraightToTheNextAndNamesIt() {
+        val a = NamedDashLayout("a", "A", DashNode.Leaf("map", DashCard.MAP.id))
+        val b = NamedDashLayout("b", "B", DashNode.Leaf("media", DashCard.MEDIA.id))
+        val state = carWithLayouts(a, b).apply { dashboardLayoutPreview = false }
+        val fake = SwitchActions(state)
+        state.layoutSwitchPressed(fake.actions, now = 1_000)
+        assertFalse(state.layoutPickerOpen)
+        assertEquals("a", state.activeDashLayoutId())
+        assertTrue(state.layoutNameShowing(now = 1_000 + LAYOUT_NAME_MS - 1))
+        assertFalse(state.layoutNameShowing(now = 1_000 + LAYOUT_NAME_MS))
+        // While the name shows, a turn steps on and stops at the ends.
+        state.stepDashLayout(fake.actions, 1, wrap = false, now = 2_000)
+        state.stepDashLayout(fake.actions, 1, wrap = false, now = 2_100)
+        assertEquals("b", state.activeDashLayoutId())
+        state.layoutSwitchPressed(fake.actions, now = 3_000) // pressed again: round to Automatic
+        assertNull(state.activeDashLayoutId())
+    }
+
+    @Test
+    fun theRailButtonFollowsItsSettingAndTheDashboard() {
+        val state = carWithLayouts(NamedDashLayout("a", "A", DashNode.Leaf("map", DashCard.MAP.id)))
+        assertFalse(state.showsLayoutButton())
+        state.dashboardLayoutButton = true
+        assertTrue(state.showsLayoutButton())
+        state.layout = CarLayout.CLASSIC
+        assertFalse(state.showsLayoutButton())
+    }
+
+    @Test
+    fun everyCarGetsTheReadyMadeLayoutsOnceStarred() {
+        val car = HeadUnitKey("Mazda Connect", 1700, 640)
+        val starters = starterDashLayouts("Commute", "Music first")
+        val store = DashLayoutStore().rememberHeadUnit(car).withStarterLayouts(car, starters)
+        val entry = store.forHeadUnit(car)
+        assertEquals(listOf(STARTER_COMMUTE, STARTER_MUSIC_FIRST), entry.layouts.map { it.id })
+        assertTrue(entry.layouts.all { it.favorite })
+        assertNull(entry.activeLayoutId) // the dashboard stays as it was
+        // Once: deleting one doesn't bring it back, and that survives a save.
+        val deleted = DashLayoutStore.fromJson(store.deleteLayout(car, STARTER_COMMUTE).toJson())
+        assertSame(deleted, deleted.withStarterLayouts(car, starters))
+        // They use only cards this build knows.
+        starters.forEach { l -> assertTrue(l.root.leaves().all { leaf -> DashCard.entries.any { it.id == leaf.cardId } }) }
     }
 }

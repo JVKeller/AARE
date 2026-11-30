@@ -290,13 +290,18 @@ class Settings(context: Context) {
         set(v) = prefs.edit { putBoolean("dashboard_custom", v) }
 
     /**
-     * With the dashboard on Custom: Home pressed from the app list or an app opens the layout picker
-     * (true), or goes straight to the dashboard as it was (false). A long press on Home opens the
-     * picker either way.
+     * Switching dashboard layouts (a long knob press, the rail's layout button, a wheel key):
+     * true shows the layouts in a shelf and tries each one on the dashboard as the knob turns;
+     * false switches straight to the next one and names it for a moment.
      */
-    var dashboardAskOnHome: Boolean
-        get() = prefs.getBoolean("dashboard_ask_on_home", true)
-        set(v) = prefs.edit { putBoolean("dashboard_ask_on_home", v) }
+    var dashboardLayoutPreview: Boolean
+        get() = prefs.getBoolean("dashboard_layout_preview", true)
+        set(v) = prefs.edit { putBoolean("dashboard_layout_preview", v) }
+
+    /** A layout button on the rail, above the microphone: for touch screens (off by default). */
+    var dashboardLayoutButton: Boolean
+        get() = prefs.getBoolean("dashboard_layout_button", false)
+        set(v) = prefs.edit { putBoolean("dashboard_layout_button", v) }
 
     /** Car screen colors: follow the car's day/night signal ([THEME_AUTO]), or always [THEME_DARK] / [THEME_LIGHT]. */
     var carTheme: String

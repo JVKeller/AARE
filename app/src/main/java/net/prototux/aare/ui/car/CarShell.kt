@@ -1,5 +1,10 @@
 package net.prototux.aare.ui.car
 
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -155,7 +160,6 @@ fun CarShell(
                     if (state.railOnRight) Rail(state, actions, horizontal = false, area)
                 }
             }
-            DashLayoutPicker(state, actions)
             overlay(Modifier.align(Alignment.BottomCenter))
             NoticeOverlay(state, actions, Modifier.align(Alignment.TopCenter))
             CallOverlay(state, actions, Modifier.align(Alignment.TopCenter))
@@ -402,10 +406,16 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
         settings?.takeIf { withSettings }?.let { RailApp(it, Icons.Rounded.Settings, on(it), touch, iconSize, logoSize, onLongClick = beside(it)) { actions.openApp(it) } }
     }
     val menu: @Composable () -> Unit = {
-        // A long press: the dashboard's layout picker (see DashLayoutPicker), once there's a saved layout.
-        val pick = if (state.canPickDashLayout()) ({ state.openLayoutPicker(actions) }) else null
-        if (state.screen == CarScreen.Dashboard) RailButton(Icons.Rounded.Apps, stringResource(R.string.dash_menu_apps), false, touch, iconSize, onLongClick = pick) { actions.openLauncher() }
+        // A long press: the layout switch (see DashLayoutSwitch), once there's a saved layout.
+        val pick = if (state.canPickDashLayout()) ({ state.layoutSwitchPressed(actions) }) else null
+        if (state.screen == CarScreen.Dashboard) RailButton(Icons.Rounded.Apps, stringResource(R.string.dash_menu_apps), false, touch, iconSize, onLongClick = pick) { state.homePressed(actions) }
         else RailButton(Icons.Rounded.Home, stringResource(R.string.dash_menu_home), false, touch, iconSize, onLongClick = pick) { state.homePressed(actions) }
+    }
+    // A setting for touch screens: the layout switch above the microphone (see DashLayoutSwitch).
+    val layouts: @Composable () -> Unit = {
+        if (state.showsLayoutButton()) RailButton(Icons.Rounded.Dashboard, stringResource(R.string.dash_layout_switch), state.layoutPickerOpen, touch, iconSize) {
+            state.layoutSwitchPressed(actions)
+        }
     }
     val mic: @Composable () -> Unit = { MicButton(state.listening, touch, iconSize, stop = state.voiceButtonIsStop) { actions.assistant() } }
     val bell = { state.apps.firstOrNull { it.kind == CarAppKind.NOTIFICATIONS }?.let(actions::openApp) }
@@ -422,7 +432,7 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val driverEnd: @Composable () -> Unit = { Row(horizontalArrangement = Arrangement.spacedBy(appSpacing), verticalAlignment = Alignment.CenterVertically) {
-                if (state.driverOnRight) { menu(); mic() } else { mic(); menu() }
+                if (state.driverOnRight) { menu(); layouts(); mic() } else { mic(); layouts(); menu() }
             } }
             // On a tight bar the weather gives up its spot first; the clock and battery stay.
             val widgets = if (tightBar) railWidgets - RailWidget.WEATHER else railWidgets
@@ -464,6 +474,7 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             }
             menu()
             Spacer(Modifier.height(8.dp))
+            if (state.showsLayoutButton()) { layouts(); Spacer(Modifier.height(8.dp)) }
             mic()
         }
     }
@@ -594,8 +605,12 @@ internal fun Dashboard(
         val h = maxHeight.value
         val key = state.headUnitKey
         // The phone's layout editor draws at this size: the screen minus the rail and margins.
+        // Every car also starts with the ready-made layouts (Commute, Music first), starred, once.
+        val commute = stringResource(R.string.dash_layout_starter_commute)
+        val musicFirst = stringResource(R.string.dash_layout_starter_music)
         if (key != null) LaunchedEffect(key, w.roundToInt(), h.roundToInt()) {
             val next = state.dashLayouts.rememberContentSize(key, w.roundToInt(), h.roundToInt())
+                .withStarterLayouts(key, starterDashLayouts(commute, musicFirst))
             if (next !== state.dashLayouts) actions.saveDashLayouts(next.toJson())
         }
         // The layout editor (opened from the car's settings) lays its controls over the same cards.
@@ -604,24 +619,42 @@ internal fun Dashboard(
         // its place (one with nothing to show says so: the user put it there); otherwise
         // the automatic one: the screen's shape decides, the user's cards in order (Settings >
         // Dashboard), as many as there is room for, the first getting the big space.
+        // With the layout shelf open, the layout tried there (see DashLayoutShelf).
+        val previewing = editor == null && key != null && state.layoutPickerOpen
+        val custom = if (previewing) state.layoutPreviewId != null else state.dashboardCustom
+        val store = if (previewing) state.dashLayouts.selectLayout(key!!, state.layoutPreviewId) else state.dashLayouts
+        val automatic = defaultDashLayout(w, h, gutter.value, state.dashboardCards.map { it.id }, hasContent, mapBig = state.dashboardMapBig)
         val resolved = editor?.tree
-            ?: if (key == null || !state.dashboardCustom) defaultDashLayout(w, h, gutter.value, state.dashboardCards.map { it.id }, hasContent, mapBig = state.dashboardMapBig)
-            else state.dashLayouts.resolveLayout(key, w, h, gutter.value, DISPLAY_MIN_SIZES, state.dashboardCards.map { it.id }, hasContent, known,
+            ?: if (key == null || !custom) automatic
+            else store.resolveLayout(key, w, h, gutter.value, DISPLAY_MIN_SIZES, state.dashboardCards.map { it.id }, hasContent, known,
                 emptyPolicy = EmptyCardPolicy.PER_CARD, mapBig = state.dashboardMapBig).root
         // A card set to hide when empty that always shows a little (the phone, between calls) shrinks to a strip
         // instead. Not in the editor, which shows every card at its size.
         val minimized = if (editor != null) emptySet() else resolved.leaves()
             .filter { it.hideWhenEmpty && it.cardId in MINIMIZING_CARDS && state.call == null }.mapTo(HashSet()) { it.id }
         val tree = minimizeLeaves(resolved, minimized, w, h, gutter.value)
-        val geometry = remember(tree, w, h, gutter) { layoutGeometry(tree, w, h, gutter.value) }
+        // The shelf open: the dashboard is laid out smaller, the screen's shape kept, to make room
+        // for it under it or, on a very wide screen, beside it. Laid out, not drawn smaller: the
+        // map is the navigation app's own surface, which a drawing transform doesn't move.
+        val (shelfSide, shelfSize) = dashShelfSize(w, h)
+        val k = if (!previewing) 1f else if (shelfSide) (w - shelfSize - gutter.value) / w else (h - shelfSize - gutter.value) / h
+        val gw = w * k
+        val gh = h * k
+        val ox = if (shelfSide) 0f else (w - gw) / 2
+        val oy = if (shelfSide) (h - gh) / 2 else 0f
+        val geometry = remember(tree, gw, gh, gutter) { layoutGeometry(tree, gw, gh, gutter.value) }
         val primaryMap = tree.leaves().firstOrNull { it.cardId == DashCard.MAP.id }?.id
         Box(Modifier.fillMaxSize().onFocusChanged { editor?.dashFocused = it.hasFocus }) {
             // All the cards side by side under one parent, keyed by card, the same with or without the
-            // editor: moving or resizing one, or opening the editor, doesn't re-create it, so the map
-            // card keeps the navigation app's surface.
+            // editor and from one layout to the next: moving or resizing one, opening the editor or
+            // switching layouts doesn't re-create it, so the map card keeps the navigation app's
+            // surface. A new layout moves each card from where it was (see morphFrom).
+            val seen = HashMap<String, Int>()
             geometry.leaves.forEachIndexed { i, (leaf, rect) ->
-                key(leaf.id) {
-                    Box(Modifier.offset(rect.left.dp, rect.top.dp).size(rect.width.dp, rect.height.dp).editorDrag(editor, leaf.id)) {
+                val n = seen.merge(leaf.cardId, 1, Int::plus)!!
+                key("${leaf.cardId}#$n") {
+                    val placed = DashRect(rect.left + ox, rect.top + oy, rect.width, rect.height)
+                    Box(Modifier.offset(placed.left.dp, placed.top.dp).size(rect.width.dp, rect.height.dp).morphFrom(placed, editor == null).editorDrag(editor, leaf.id)) {
                         CompositionLocalProvider(LocalDashEditing provides (editor != null)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
                             if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = rect.height < 140f)
@@ -633,6 +666,47 @@ internal fun Dashboard(
             }
             if (editor != null) EditorOverlay(editor, geometry)
         }
+        if (editor == null && key != null) {
+            DashLayoutShelf(state, actions, w, h, automatic)
+            DashLayoutName(state, actions)
+        }
+    }
+}
+
+/** A card's move into a new layout: it's laid out at once at [rect], and drawn sliding and scaling there from its old place. */
+private class CardMorph {
+    var last: DashRect? = null
+    var from: DashRect? = null
+    var target: DashRect? by mutableStateOf(null)
+    val t = Animatable(1f)
+    val appear = Animatable(0f)
+}
+
+@Composable
+private fun Modifier.morphFrom(rect: DashRect, enabled: Boolean): Modifier {
+    val m = remember { CardMorph() }
+    if (m.last != rect) { m.from = if (enabled) m.last else null; m.last = rect }
+    LaunchedEffect(Unit) { m.appear.animateTo(1f, tween(LAYOUT_MORPH_MS)) }
+    LaunchedEffect(rect) {
+        if (m.from == null) { m.target = rect; return@LaunchedEffect }
+        m.t.snapTo(0f)
+        m.target = rect
+        m.t.animateTo(1f, tween(LAYOUT_MORPH_MS, easing = FastOutSlowInEasing))
+        m.from = null
+    }
+    return graphicsLayer {
+        val a = m.appear.value
+        alpha = a
+        val f = m.from
+        // Until the move starts (the first frame at the new place), still drawn at the old one.
+        val t = if (f == null) 1f else if (m.target == rect) m.t.value else 0f
+        transformOrigin = TransformOrigin(0f, 0f)
+        val grow = 0.94f + 0.06f * a
+        if (f == null || t >= 1f || rect.width <= 0f || rect.height <= 0f) { scaleX = grow; scaleY = grow; return@graphicsLayer }
+        scaleX = (f.width / rect.width + (1f - f.width / rect.width) * t) * grow
+        scaleY = (f.height / rect.height + (1f - f.height / rect.height) * t) * grow
+        translationX = ((f.left - rect.left) * (1f - t)).dp.toPx()
+        translationY = ((f.top - rect.top) * (1f - t)).dp.toPx()
     }
 }
 
