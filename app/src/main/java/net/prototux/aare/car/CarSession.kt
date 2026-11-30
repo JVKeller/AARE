@@ -186,6 +186,7 @@ class CarSession(
     @Volatile private var videoCodec: VideoCodecKind = VideoCodecKind.H264
     private val audioOuts = java.util.concurrent.ConcurrentHashMap<AudioStreamType, CarAudioOut>()
     private val micRouter = MicRouter({ mic }, { active ->
+        net.prototux.aare.tts.ListenTones.play(start = active)
         if (aap.state == AapSession.State.RUNNING) aap.voiceSession(active)
         main.post { carMicOpen = active; micChanged() }
     })
