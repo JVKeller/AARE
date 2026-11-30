@@ -358,6 +358,7 @@
     <string name="dash_layout_too_small">That doesn\'t fit: a card would get too small</string>
     <string name="dash_layout_phone_empty">Connect to a car once so AARE remembers its screen size.</string>
     <string name="dash_layout_hu_size">%1$d × %2$d dp</string>
+    <string name="dash_layout_hu_connected">Connected now</string>
     <string name="dash_layout_edit">Edit</string>
     <string name="dash_layout_rename">Rename</string>
     <string name="dash_layout_rename_title">Rename layout</string>
