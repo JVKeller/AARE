@@ -642,6 +642,7 @@ private fun ConnectionSettings(settings: Settings, refresh: Int) {
     var maxH by remember { mutableIntStateOf(settings.maxVideoHeight) }
     var forceH264 by remember { mutableStateOf(settings.forceH264) }
     var constantBitrate by remember { mutableStateOf(settings.constantBitrateVideo) }
+    var recordScreen by remember { mutableStateOf(settings.recordCarScreen) }
     var resume by remember { mutableStateOf(settings.resumeMedia) }
     var callsOnSpeaker by remember { mutableStateOf(settings.callsOnPhoneSpeaker) }
     var autoPair by remember { mutableStateOf(settings.autoPairCarBluetooth) }
@@ -728,6 +729,9 @@ private fun ConnectionSettings(settings: Settings, refresh: Int) {
             Toggle(stringResource(R.string.setup_toggle_force_h264_title), stringResource(R.string.setup_toggle_force_h264_subtitle), forceH264) { forceH264 = it; settings.forceH264 = it }
             Toggle(stringResource(R.string.setup_toggle_constant_bitrate_title), stringResource(R.string.setup_toggle_constant_bitrate_subtitle), constantBitrate) {
                 constantBitrate = it; settings.constantBitrateVideo = it
+            }
+            Toggle(stringResource(R.string.setup_toggle_record_screen_title), stringResource(R.string.setup_toggle_record_screen_subtitle), recordScreen) {
+                recordScreen = it; settings.recordCarScreen = it
             }
         }
         Section(stringResource(R.string.setup_section_your_cars)) {

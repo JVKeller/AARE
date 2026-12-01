@@ -766,6 +766,7 @@ class CarSession(
                 }
             }
         })
+        if (settings.recordCarScreen) enc.recorder = net.prototux.aare.video.CarScreenRecorder(context)
         enc.start()
         encoder = enc
 
