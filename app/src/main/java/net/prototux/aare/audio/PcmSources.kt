@@ -71,6 +71,16 @@ object CaptureMethods {
         Shizuku.pingBinder() && !Shizuku.isPreV11() && Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED
     }.getOrDefault(false)
 
+    /**
+     * Android gives the screen-capture consent without asking: the user allowed AARE's
+     * PROJECT_MEDIA app-op over adb (`appops set net.prototux.aare PROJECT_MEDIA allow`). Then the
+     * consent can be taken again silently, after an update or a restart, with no app to pick.
+     */
+    fun consentWithoutAsking(context: Context): Boolean = runCatching {
+        val ops = context.getSystemService(android.app.AppOpsManager::class.java)
+        ops.unsafeCheckOpNoThrow("android:project_media", android.os.Process.myUid(), context.packageName) == android.app.AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
+
     /** The user allowed capturing car audio through su (a rooted phone), confirmed by [checkRoot]. */
     fun rootAvailable(context: Context): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Settings(context).rootAudio

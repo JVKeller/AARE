@@ -204,11 +204,34 @@ class MainActivity : ComponentActivity() {
         UpdateChecker.refresh(this)
     }
 
+    private val silentConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val data = r.data
+        if (r.resultCode == RESULT_OK && data != null) ProjectionService.giveAudioConsent(this, r.resultCode, data)
+        else DiagLog.add("car audio: the screen-capture consent wasn't given back by itself")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         applyDebugExtras(intent)
         setContent { PhoneTheme(dark = isSystemInDarkTheme()) { Surface(Modifier.fillMaxSize()) { Home() } } }
+        if (savedInstanceState == null) takeConsentBackSilently()
+    }
+
+    /**
+     * The screen-capture consent goes with the service (an update, a restart). When Android gives
+     * it without asking ([CaptureMethods.consentWithoutAsking]) and it's the method car audio would
+     * use, take it again as AARE opens, so there's nothing to tap. Otherwise the user asks for it.
+     */
+    private fun takeConsentBackSilently() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || askedSilently) return
+        val settings = Settings(this)
+        if (!settings.carAudio || ProjectionService.state.value.audioCapture) return
+        if (CaptureMethods.audioPolicyAvailable(this) || CaptureMethods.shizukuAvailable() || CaptureMethods.rootAvailable(this)) return
+        if (!CaptureMethods.consentWithoutAsking(this)) return
+        askedSilently = true
+        DiagLog.add("car audio: Android gives the screen-capture consent without asking, taking it again")
+        silentConsent.launch(screenCaptureIntent(this, settings.keepNotificationsWhileCapturing))
     }
 
     // singleTask: when AARE is already open, ./headunit.sh's intent arrives here.
@@ -219,6 +242,11 @@ class MainActivity : ComponentActivity() {
             ProjectionService.startIdleIfEnabled(this)
             recreate() // the settings screen shows the new state
         }
+    }
+
+    private companion object {
+        /** Once per process: a consent refused or lost stays for the user to ask again. */
+        var askedSilently = false
     }
 
     /** Debug builds only: lets ./headunit.sh switch the head unit server on over adb. Returns true if applied. */
@@ -1279,7 +1307,6 @@ private fun AudioSettings(settings: Settings, state: ProjectionService.State, re
                 if (state.audioCapture) stringResource(R.string.audio_playback_ready)
                 else stringResource(R.string.audio_playback_not_ready),
                 state.audioCapture, onInfo = { captureDetails = true }) {
-                val mpm = ctx.getSystemService(MediaProjectionManager::class.java)
                 // Audio capture takes whatever app is shared: the shared app only picks the video,
                 // which car audio doesn't use. "A single app" avoids Android's screen-share
                 // protections, which mute notifications while the entire screen is shared; the
@@ -1287,11 +1314,7 @@ private fun AudioSettings(settings: Settings, state: ProjectionService.State, re
                 // Android's own app list doesn't say any app will do: tell them over it.
                 if (Build.VERSION.SDK_INT >= 34 && keepNotifications)
                     android.widget.Toast.makeText(ctx, R.string.audio_capture_pick_any_app, android.widget.Toast.LENGTH_LONG).show()
-                consent.launch(when {
-                    Build.VERSION.SDK_INT < 34 -> mpm.createScreenCaptureIntent()
-                    keepNotifications -> mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
-                    else -> mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-                })
+                consent.launch(screenCaptureIntent(ctx, keepNotifications))
             }
             Toggle(stringResource(R.string.audio_toggle_mute_phone_title), stringResource(R.string.audio_toggle_mute_phone_subtitle), mutePhone) {
                 mutePhone = it; settings.mutePhoneWhileCapturing = it
@@ -2548,5 +2571,15 @@ private fun ThanksHandles(handles: List<String>) {
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             )
         }
+    }
+}
+
+/** The screen-capture consent request: "A single app" lets notifications through, else the entire screen. */
+private fun screenCaptureIntent(context: Context, keepNotifications: Boolean): Intent {
+    val mpm = context.getSystemService(MediaProjectionManager::class.java)
+    return when {
+        Build.VERSION.SDK_INT < 34 -> mpm.createScreenCaptureIntent()
+        keepNotifications -> mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
+        else -> mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
     }
 }
