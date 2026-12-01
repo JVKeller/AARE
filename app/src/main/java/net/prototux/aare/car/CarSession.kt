@@ -397,7 +397,7 @@ class CarSession(
             ?: inputServices.firstOrNull(::realTouch)
             ?: inputServices.firstOrNull()
         val hasTouch = mainInput?.let(::realTouch) == true
-        main.post { runtime.touchscreen = hasTouch }
+        main.post { runtime.touchscreen = hasTouch; CarFocusVisibility.touchscreen = hasTouch }
         mainInput?.let { s ->
             InputChannel(s, inputListener).also { ch ->
                 ch.touchScreen?.let { touchSize = it.width to it.height }
@@ -1703,8 +1703,10 @@ class CarSession(
         main.removeCallbacks(videoFocusCheck)
         main.removeCallbacks(confirmHotword)
         CarFocusVisibility.rotary = false // the next car may have no knob
+        CarFocusVisibility.touchscreen = true
         keys.clear()
         CarFocusVisibility.rotary = false // the next car may have no knob
+        CarFocusVisibility.touchscreen = true
         net.prototux.aare.notify.CarNotificationListener.sink = null
         net.prototux.aare.notify.CarNotificationListener.removed = null
         audioOuts.values.forEach { it.stop() }; audioOuts.clear()

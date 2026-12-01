@@ -193,6 +193,12 @@ object CarFocusVisibility {
     var rotary by mutableStateOf(false)
 
     /**
+     * Whether the car's screen takes touch, from its input service at connection (false: a knob or
+     * a touchpad only). Known from the start, unlike [rotary], which waits for the first turn.
+     */
+    var touchscreen by mutableStateOf(true)
+
+    /**
      * Counts the knob's moves (turns and tilts, on the press). A card glows from the move that
      * landed on it until the next one, so turning on within the glow doesn't wait for it to fade.
      */
