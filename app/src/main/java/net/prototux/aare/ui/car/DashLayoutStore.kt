@@ -142,6 +142,17 @@ internal data class DashLayoutStore(
         return copy(entries = entries + (key to current.copy(layouts = current.layouts + missing, startersAdded = true)))
     }
 
+    /**
+     * Removes every screen size remembered for the car named [headUnitName] (the "Your cars" name)
+     * and their saved layouts: what forgetting the car does.
+     */
+    fun forgetCar(headUnitName: String): DashLayoutStore =
+        entries.filterKeys { it.headUnitName != headUnitName }.let { if (it.size == entries.size) this else copy(entries = it) }
+
+    /** The remembered head units of the cars in [carNames] ("Your cars"): what the phone's editor lists. */
+    fun knownHeadUnits(carNames: Collection<String>): List<HeadUnitKey> =
+        entries.keys.filter { it.headUnitName in carNames }
+
     /** Removes a remembered head unit entry and all of its saved layouts. */
     fun forgetHeadUnit(key: HeadUnitKey): DashLayoutStore =
         if (key in entries) copy(entries = entries - key) else this
