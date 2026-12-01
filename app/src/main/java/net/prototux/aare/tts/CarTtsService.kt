@@ -56,7 +56,8 @@ class CarTtsService : TextToSpeechService() {
     private fun engine(): DelegateEngine? {
         val wanted = VoiceEngines.delegate(this, Settings(this).voiceEngine)?.packageName
         val current = engine
-        if (current != null && current.packageName == wanted) return current
+        if (current != null && current.packageName == wanted && !current.lost) return current
+        if (current?.lost == true) DiagLog.add("car voice: lost the voice engine (updated or restarted?), binding to it again")
         current?.shutdown()
         return newEngine().also { engine = it }
     }
@@ -105,13 +106,15 @@ class CarTtsService : TextToSpeechService() {
     override fun onSynthesizeText(request: SynthesisRequest, callback: SynthesisCallback) {
         stopped = false
         val started = SystemClock.elapsedRealtime()
-        val wav = engine()?.synthesize(
+        fun speak() = engine()?.synthesize(
             request.charSequenceText ?: "",
             locale(request.language, request.country, request.variant),
             request.voiceName,
             request.speechRate / 100f,
             request.pitch / 100f,
         ) { stopped }
+        // An engine lost since the last prompt only shows itself now: bind again and say it this time.
+        val wav = speak() ?: if (engine?.lost == true && !stopped) speak() else null
         if (wav == null) {
             if (!stopped) { DiagLog.add("car voice: the voice engine didn't speak"); callback.error(TextToSpeech.ERROR_SYNTHESIS) }
             else callback.done()
