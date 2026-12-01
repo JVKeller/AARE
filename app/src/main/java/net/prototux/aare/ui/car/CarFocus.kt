@@ -99,6 +99,11 @@ fun Modifier.carClickable(
     // Without the highlight (a dashboard card with the knob, which glows instead, see Card) it's
     // still focusable, so the knob still reaches it.
     val ring = if (highlight) carFocusHighlight(shape) else this
+    // Without the highlight, no ripple either: Material's ripple also tints whatever has the focus
+    // (a pale veil), which stayed on a knob-focused card after its glow faded.
+    if (!highlight && onClick != null) return if (onLongClick != null)
+        ring.combinedClickable(interactionSource = null, indication = null, enabled = enabled, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick)
+    else ring.clickable(interactionSource = null, indication = null, enabled = enabled, onClick = onClick)
     return when {
         onClick == null -> this
         onLongClick != null -> ring.combinedClickable(enabled = enabled, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick)
