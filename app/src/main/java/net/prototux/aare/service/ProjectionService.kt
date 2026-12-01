@@ -633,6 +633,24 @@ class ProjectionService : Service() {
         session = s
         _state.update { it.copy(connected = true, transport = transport.name, certificate = cert.name, lastError = null) }
         s.start()
+        takeConsentBackSilently()
+    }
+
+    /**
+     * After an update or a restart the screen-capture consent is gone with the service. When Android
+     * gives it without asking (the PROJECT_MEDIA app-op, allowed over adb) and it's what car audio
+     * would use, take it back as the car connects, so AARE needn't be opened first. Android lets AARE
+     * start the (invisible) activity from here as the car's companion app; if it refuses, opening
+     * AARE still does it ([net.prototux.aare.ui.MainActivity]).
+     */
+    private fun takeConsentBackSilently() {
+        if (projection != null || !settings.carAudio || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        if (CaptureMethods.audioPolicyAvailable(this) || CaptureMethods.shizukuAvailable() || CaptureMethods.rootAvailable(this)) return
+        if (!CaptureMethods.consentWithoutAsking(this)) return
+        log("car audio: taking the screen-capture consent back without asking")
+        runCatching {
+            startActivity(Intent(this, net.prototux.aare.audio.CaptureConsentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { log("car audio: couldn't take the consent back (${it.message}); open AARE to") }
     }
 
     private val sessionListener = object : CarSession.Listener {
