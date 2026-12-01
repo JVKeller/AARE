@@ -357,6 +357,12 @@ internal fun sideRailFit(height: Dp) = SideRailFit(
     phone = height >= 476.dp,
 )
 
+/**
+ * The side rail's height (inside its padding) that leaves room for the layout button: clock and
+ * bell 72, navigation and media 160, menu, layout button and mic 244.
+ */
+internal val LAYOUT_BUTTON_MIN_RAIL = 476.dp
+
 @Composable
 private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Boolean, area: DpSize) {
     val d = LocalCarDimens.current
@@ -450,7 +456,11 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             if (state.driverOnRight) driverEnd() else status()
         }
     } else {
-        val fit = sideRailFit(area.height - 32.dp)
+        // The layout button (a touch-screen setting) takes a button's height from the apps; on a
+        // short rail it stays off, as Home's long press switches layouts too: the apps must not scroll.
+        val inner = area.height - 32.dp
+        val withLayouts = state.showsLayoutButton() && inner >= LAYOUT_BUTTON_MIN_RAIL
+        val fit = sideRailFit(if (withLayouts) inner - (touch + appSpacing) else inner)
         Column(
             Modifier.fillMaxHeight().width(railSize).background(container).padding(vertical = outerPadding).rotaryArea(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -473,8 +483,8 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
                 ) { apps(fit.recentSlots, fit.settings, fit.phone) }
             }
             menu()
-            Spacer(Modifier.height(8.dp))
-            if (state.showsLayoutButton()) { layouts(); Spacer(Modifier.height(8.dp)) }
+            Spacer(Modifier.height(appSpacing))
+            if (withLayouts) { layouts(); Spacer(Modifier.height(appSpacing)) }
             mic()
         }
     }
