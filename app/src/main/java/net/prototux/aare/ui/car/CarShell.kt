@@ -821,6 +821,12 @@ private fun EmptyCard(cardId: String, modifier: Modifier) = Card(modifier, contr
     }
 }
 
+/** Visible width of a dashboard card's knob-landing halo inside its edge (drawn as a 2x clipped stroke). */
+internal val CARD_GLOW_WIDTH = 2.dp
+
+/** Fill alpha of a dashboard card's knob-landing halo. */
+internal const val CARD_GLOW_FILL_ALPHA = 0.10f
+
 /**
  * A dashboard card. Each card is its own pane for the knob: turning stays in it, tilting moves to
  * the next card. With a knob, the card the knob lands on glows for [CARD_GLOW_MS], then the ring
@@ -860,9 +866,9 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                     drawContent()
                     if (glow > 0f) {
                         val outline = shape.createOutline(size, layoutDirection, this)
-                        drawOutline(outline, color.copy(alpha = 0.14f * glow))
-                        // Half of the stroke is clipped off: 4 dp inside the card's edge.
-                        drawOutline(outline, color.copy(alpha = glow), style = Stroke(8.dp.toPx()))
+                        drawOutline(outline, color.copy(alpha = CARD_GLOW_FILL_ALPHA * glow))
+                        // Half of the stroke is clipped off: CARD_GLOW_WIDTH visible inside the card's edge.
+                        drawOutline(outline, color.copy(alpha = glow), style = Stroke((CARD_GLOW_WIDTH * 2).toPx()))
                     }
                 }
                 .carClickable(shape, highlight = !knob, onClick = onClick)
