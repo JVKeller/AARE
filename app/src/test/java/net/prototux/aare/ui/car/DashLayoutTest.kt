@@ -1090,6 +1090,20 @@ class DashLayoutTest {
     }
 
     @Test
+    fun roundCornersPushTheContentInEquallyAndTheThemesCornersLeaveItAlone() {
+        // The theme's corners: the cards' own padding, unchanged.
+        assertEquals(0f, cardInset(null, 300f, 120f).value, 0f)
+        assertEquals(0f, cardInset(0, 300f, 120f).value, 0f)
+        // A set corner: 0.4 of its radius, rounded up.
+        assertEquals(10f, cardInset(24, 300f, 120f).value, 0f)
+        // Round: half the shorter side is the radius (a 300 × 120 pill: 60).
+        assertEquals(24f, cardInset(DASH_CORNER_ROUND, 300f, 120f).value, 0f)
+        assertEquals(24f, cardInset(DASH_CORNER_ROUND, 120f, 300f).value, 0f)
+        // A corner can't be rounder than round.
+        assertEquals(cardInset(DASH_CORNER_ROUND, 60f, 60f), cardInset(DASH_CORNER_MAX, 60f, 60f))
+    }
+
+    @Test
     fun theCarEditorsCornerButtonStepsThroughAndBack() {
         // A layout: the theme's, Square, bigger steps, back to the theme's.
         assertEquals(0, nextCornerStep(LAYOUT_CORNER_STEPS, null))

@@ -695,8 +695,10 @@ internal fun Dashboard(
                 key("${leaf.cardId}#$n") {
                     val placed = DashRect(rect.left + ox, rect.top + oy, rect.width, rect.height)
                     Box(Modifier.offset(placed.left.dp, placed.top.dp).size(rect.width.dp, rect.height.dp).morphFrom(placed, editor == null).editorDrag(editor, leaf.id)) {
+                        val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
                         CompositionLocalProvider(LocalDashEditing provides (editor != null),
-                            LocalCardShape provides cardShape(resolveCardCorner(leaf.cornerDp, layoutCorner), themeRadius)) {
+                            LocalCardShape provides cardShape(corner, themeRadius),
+                            LocalCardInset provides cardInset(corner, rect.width, rect.height)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
                             if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = rect.height < 140f)
                             else EmptyCard(leaf.cardId, Modifier.fillMaxSize())
@@ -768,7 +770,7 @@ private fun DashSlot(
     when (DashCard.entries.firstOrNull { it.id == cardId }) {
         null -> Unit
         DashCard.MAP -> if (primaryMap) NavCard(state, actions, navMap, modifier) else Card(modifier, onClick = { state.app(state.activeNavAppId)?.let(actions::openApp) }) {
-            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().padding(cardPadding(16.dp)), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.dash_layout_map_elsewhere), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -812,7 +814,7 @@ private fun EmptyCard(cardId: String, modifier: Modifier) = Card(modifier, contr
         DashCard.VIDEO.id -> R.string.dash_video_none
         else -> R.string.common_nothing_to_show
     }
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(cardPadding(12.dp)), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         FitText(stringResource(cardLabel(cardId)), MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, minSize = 12.sp)
         FitText(stringResource(message), MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center, minSize = 11.sp, maxLines = 3)
@@ -883,7 +885,7 @@ private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable 
             navMap(nav, Modifier.fillMaxSize())
         } else {
             val navApps = state.apps.filter { it.isNavigation }
-            Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
+            Column(Modifier.fillMaxSize().padding(cardPadding(28.dp)), verticalArrangement = Arrangement.Center) {
                 Icon(Icons.Rounded.Map, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
                 Spacer(Modifier.height(16.dp))
                 Text(if (navApps.isEmpty()) stringResource(R.string.nav_dashboard_no_app_title) else stringResource(R.string.nav_dashboard_where_to), style = MaterialTheme.typography.headlineSmall)
@@ -909,7 +911,7 @@ private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable 
  */
 @Composable
 private fun StandaloneNavCard(nav: CarAppEntry, actions: CarActions) {
-    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().padding(cardPadding(28.dp)), verticalArrangement = Arrangement.Center) {
         Icon(Icons.Rounded.Map, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
         Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.nav_dashboard_where_to), style = MaterialTheme.typography.headlineSmall)
@@ -924,7 +926,7 @@ private fun StandaloneNavCard(nav: CarAppEntry, actions: CarActions) {
 /** Directions from a navigation app running on the phone (Google Maps, Waze…), from its notification. */
 @Composable
 private fun GuidanceCard(g: PhoneGuidance) {
-    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().padding(cardPadding(28.dp)), verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             g.arrow?.let { arrow ->
                 Image(arrow.asImageBitmap(), null, Modifier.size(112.dp),
@@ -1023,7 +1025,7 @@ private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, 
         // A narrow card: less padding, smaller art and buttons (three always fit), and the visualizer in the
         // space between the art and the title instead of behind the text and buttons.
         val narrow = !compact && maxWidth < 280.dp
-        val pad = if (narrow) 14.dp else 24.dp
+        val pad = cardPad(if (narrow) 14.dp else 24.dp)
         val buttonSize = minOf(LocalCarDimens.current.touchTarget, (maxWidth - pad * 2) / 3)
         val backdrop = LocalMediaCardBackdrop.current
         val island = backdropOn && !narrow
@@ -1048,7 +1050,7 @@ private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, 
             }
         }
         if (compact) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxSize().padding(cardPadding(16.dp, 0.dp)), verticalAlignment = Alignment.CenterVertically) {
                 Art(np, 80)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) { content() }

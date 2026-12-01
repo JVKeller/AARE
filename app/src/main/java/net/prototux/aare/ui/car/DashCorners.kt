@@ -1,10 +1,13 @@
 package net.prototux.aare.ui.car
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 
 /**
  * The shape of a card whose corners are [cornerDp] ([resolveCardCorner]): null is the theme's
@@ -19,3 +22,36 @@ internal fun cardShape(cornerDp: Int?, themeRadius: Dp): Shape = when {
 
 /** A dashboard card's shape, set by the dashboard for [Card]; null elsewhere (the theme's corners). */
 internal val LocalCardShape = staticCompositionLocalOf<Shape?> { null }
+
+/**
+ * How far a card's content keeps from its edges so the corners don't cut into it: a corner of
+ * radius r runs r × (1 − 1/√2) ≈ 0.29 r in from each edge at 45°, and 0.4 r leaves the text some
+ * room beyond the curve. [DASH_CORNER_ROUND] is half the card's shorter side ([widthDp] ×
+ * [heightDp]); a radius can't be more than that anyway. Zero for the theme's corners (null), so
+ * those cards keep exactly the padding they had.
+ */
+internal fun cardInset(cornerDp: Int?, widthDp: Float, heightDp: Float): Dp {
+    if (cornerDp == null) return 0.dp
+    val half = minOf(widthDp, heightDp).coerceAtLeast(0f) / 2
+    val radius = if (cornerDp >= DASH_CORNER_ROUND) half else minOf(cornerDp.toFloat(), half)
+    return ceil(radius * CORNER_INSET).dp
+}
+
+private const val CORNER_INSET = 0.4f
+
+/** A dashboard card's [cardInset], set by the dashboard with [LocalCardShape]; zero elsewhere. */
+internal val LocalCardInset = staticCompositionLocalOf { 0.dp }
+
+/** A card's own padding, grown to its [LocalCardInset] where that's more: the same on every side once the corners need it. */
+@Composable
+internal fun cardPadding(horizontal: Dp, vertical: Dp = horizontal): PaddingValues = cardPadding(horizontal, vertical, horizontal, vertical)
+
+@Composable
+internal fun cardPadding(start: Dp, top: Dp, end: Dp, bottom: Dp): PaddingValues {
+    val inset = LocalCardInset.current
+    return PaddingValues(maxOf(start, inset), maxOf(top, inset), maxOf(end, inset), maxOf(bottom, inset))
+}
+
+/** One side's padding, grown to the card's [LocalCardInset] (for padding a card works out itself). */
+@Composable
+internal fun cardPad(padding: Dp): Dp = maxOf(padding, LocalCardInset.current)

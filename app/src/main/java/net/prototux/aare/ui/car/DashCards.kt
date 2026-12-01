@@ -138,7 +138,7 @@ internal fun TripCard(state: CarUiState, actions: CarActions, compact: Boolean, 
             timeLeft = phone.detail.takeIf { it.isNotBlank() }
             distanceLeft = null
         } else {
-            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().padding(cardPadding(16.dp)), contentAlignment = Alignment.Center) {
                 FitText(stringResource(R.string.dash_trip_none), MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             return@Card
@@ -161,7 +161,7 @@ internal fun TripCard(state: CarUiState, actions: CarActions, compact: Boolean, 
             arrival?.let { stringResource(R.string.dash_trip_arrival, it) }, timeLeft, distanceLeft,
         ).joinToString(" · ")
         if (compact) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxSize().padding(cardPadding(16.dp, 0.dp)), verticalAlignment = Alignment.CenterVertically) {
                 arrow(52)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -171,7 +171,7 @@ internal fun TripCard(state: CarUiState, actions: CarActions, compact: Boolean, 
             }
             return@Card
         }
-        BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(cardPadding(14.dp))) {
             val wide = maxWidth > maxHeight * 1.6f
             if (wide) {
                 // A short, wide card: the arrow as tall as the card beside the distance and road, the
@@ -238,7 +238,7 @@ internal fun ClockCard(modifier: Modifier) = Card(modifier, controls = false) {
         }
     }
     val context = LocalContext.current
-    BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(cardPadding(12.dp)), contentAlignment = Alignment.Center) {
         val time = DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", now).toString()
         val date = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMd"), now).toString()
         // As big as the card allows: the time is about 2.6 em wide and 1.2 em high.
@@ -268,7 +268,7 @@ internal fun PhoneCard(state: CarUiState, actions: CarActions, modifier: Modifie
     val phoneApp = state.apps.firstOrNull { it.kind == CarAppKind.PHONE }
     val colors = LocalCarColors.current
     Card(modifier, onClick = phoneApp?.let { { actions.openApp(it) } }, controls = call != null) {
-        BoxWithConstraints(Modifier.fillMaxSize().let { if (call != null) it.background(colors.accept.copy(alpha = 0.18f)) else it }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().let { if (call != null) it.background(colors.accept.copy(alpha = 0.18f)) else it }.padding(cardPadding(16.dp, 8.dp))) {
             val small = maxHeight < 150.dp
             if (call != null) {
                 val focus = remember { FocusRequester() }
@@ -351,7 +351,7 @@ internal fun PhoneCard(state: CarUiState, actions: CarActions, modifier: Modifie
 internal fun SpeedCard(car: CarData.State, modifier: Modifier) = Card(modifier, controls = false) {
     val mps = car.speed?.value?.metersPerSecond
     val miles = usesMiles()
-    BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(cardPadding(12.dp)), contentAlignment = Alignment.Center) {
         val size = minOf(maxWidth.value / 2.2f, maxHeight.value / 1.8f, 140f).coerceAtLeast(24f)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val value = mps?.let { "%.0f".format(it * if (miles) 2.23694f else 3.6f) } ?: "–"
@@ -372,7 +372,7 @@ internal fun VisualizerCard(state: CarUiState, actions: CarActions, modifier: Mo
         LocalDashCardHooks.current.visualizer(Modifier.fillMaxSize().padding(12.dp))
         // What's playing, small, so the card says what it is between songs and in quiet parts.
         state.nowPlaying?.let { np ->
-            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopStart) {
+            Box(Modifier.fillMaxSize().padding(cardPadding(16.dp)), contentAlignment = Alignment.TopStart) {
                 Text(np.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -407,12 +407,12 @@ internal fun VehicleCard(car: CarData.State, modifier: Modifier) = Card(modifier
         }
     }
     if (rows.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(cardPadding(16.dp)), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.dash_vehicle_none), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+        Column(Modifier.fillMaxSize().padding(cardPadding(16.dp)), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
             rows.forEach { (label, value) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1)
@@ -468,7 +468,7 @@ internal fun cardScale(w: Dp, h: Dp, refW: Float, refH: Float, lo: Float = 0.6f,
 internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifier) = Card(modifier, controls = state.mediaQueue.any { !it.current }) {
     val queue = state.mediaQueue
     if (queue.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(cardPadding(16.dp)), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.dash_queue_empty), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
@@ -482,7 +482,7 @@ internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifie
     // One text size for every row (per-row fitting made them uneven): from the card's width.
     val titleSize = (maxWidth.value / 12f).coerceIn(14f, 18f).sp
     val subSize = (titleSize.value * 0.72f).coerceAtLeast(10f).sp
-    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxSize().padding(cardPadding(8.dp, 10.dp))) {
         Text(stringResource(R.string.dash_queue_title), style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list) {
