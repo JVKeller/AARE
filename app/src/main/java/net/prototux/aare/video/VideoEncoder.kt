@@ -75,6 +75,9 @@ class VideoEncoder(
 
     private val pool = ArrayDeque<ByteArray>()
 
+    /** Also saves what's encoded to a file (a developer setting), or null. Set before [start]. */
+    var recorder: CarScreenRecorder? = null
+
     fun start() {
         val t = HandlerThread("aare-video-enc", android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY).also { it.start() }
         thread = t
@@ -193,6 +196,7 @@ class VideoEncoder(
         codec = null
         runCatching { c.stop() }
         runCatching { c.release() }
+        recorder?.stop()
         runCatching { inputSurface.release() }
         thread?.quitSafely()
         thread = null
@@ -206,6 +210,7 @@ class VideoEncoder(
                 val buf = codec.getOutputBuffer(index)
                 if (buf != null && info.size > 0) {
                     buf.position(info.offset).limit(info.offset + info.size)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) recorder?.onFrame(buf, info) { codec.outputFormat }
                     if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
                         val cfg = ByteArray(info.size)
                         buf.get(cfg)
