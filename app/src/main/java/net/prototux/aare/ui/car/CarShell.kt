@@ -102,6 +102,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.platform.LocalContext
@@ -655,10 +656,14 @@ internal fun Dashboard(
         val custom = if (previewing) state.layoutPreviewId != null else state.dashboardCustom
         val store = if (previewing) state.dashLayouts.selectLayout(key!!, state.layoutPreviewId) else state.dashLayouts
         val automatic = defaultDashLayout(w, h, gutter.value, state.dashboardCards.map { it.id }, hasContent, mapBig = state.dashboardMapBig)
-        val resolved = editor?.tree
-            ?: if (key == null || !custom) automatic
+        val saved = if (editor != null || key == null || !custom) null
             else store.resolveLayout(key, w, h, gutter.value, DISPLAY_MIN_SIZES, state.dashboardCards.map { it.id }, hasContent, known,
-                emptyPolicy = EmptyCardPolicy.PER_CARD, mapBig = state.dashboardMapBig).root
+                emptyPolicy = EmptyCardPolicy.PER_CARD, mapBig = state.dashboardMapBig)
+        val resolved = editor?.tree ?: saved?.root ?: automatic
+        // The corners of the layout shown (null: the theme's), which each card can override.
+        val layoutCorner = if (editor != null) editor.active?.cornerDp
+            else saved?.layoutId?.let { id -> store.forHeadUnit(key!!).layouts.firstOrNull { it.id == id }?.cornerDp }
+        val themeRadius = LocalCarDimens.current.cardRadius
         // A card set to hide when empty that always shows a little (the phone, between calls) shrinks to a strip
         // instead. Not in the editor, which shows every card at its size.
         val minimized = if (editor != null) emptySet() else resolved.leaves()
@@ -686,7 +691,8 @@ internal fun Dashboard(
                 key("${leaf.cardId}#$n") {
                     val placed = DashRect(rect.left + ox, rect.top + oy, rect.width, rect.height)
                     Box(Modifier.offset(placed.left.dp, placed.top.dp).size(rect.width.dp, rect.height.dp).morphFrom(placed, editor == null).editorDrag(editor, leaf.id)) {
-                        CompositionLocalProvider(LocalDashEditing provides (editor != null)) {
+                        CompositionLocalProvider(LocalDashEditing provides (editor != null),
+                            LocalCardShape provides cardShape(resolveCardCorner(leaf.cornerDp, layoutCorner), themeRadius)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
                             if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = rect.height < 140f)
                             else EmptyCard(leaf.cardId, Modifier.fillMaxSize())
@@ -716,6 +722,8 @@ private class CardMorph {
 @Composable
 private fun Modifier.morphFrom(rect: DashRect, enabled: Boolean): Modifier {
     val m = remember { CardMorph() }
+    // A preview (the mockups) draws one frame: the cards as they end up, not fading in.
+    val still = LocalInspectionMode.current
     if (m.last != rect) { m.from = if (enabled) m.last else null; m.last = rect }
     LaunchedEffect(Unit) { m.appear.animateTo(1f, tween(LAYOUT_MORPH_MS)) }
     LaunchedEffect(rect) {
@@ -726,7 +734,7 @@ private fun Modifier.morphFrom(rect: DashRect, enabled: Boolean): Modifier {
         m.from = null
     }
     return graphicsLayer {
-        val a = m.appear.value
+        val a = if (still) 1f else m.appear.value
         alpha = a
         val f = m.from
         // Until the move starts (the first frame at the new place), still drawn at the old one.
@@ -818,7 +826,8 @@ private fun EmptyCard(cardId: String, modifier: Modifier) = Card(modifier, contr
 @Composable
 internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: Boolean = true, content: @Composable () -> Unit) {
     val r = LocalCarDimens.current.cardRadius
-    val shape = RoundedCornerShape(r)
+    // On the dashboard, the card's corners as set in its layout (the theme's unless changed).
+    val shape = LocalCardShape.current ?: RoundedCornerShape(r)
     val border = LocalCarTheme.current.cardBorder
     val editing = LocalDashEditing.current
     val knob = !editing && CarFocusVisibility.rotary
@@ -853,7 +862,7 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                 .carClickable(shape, highlight = !knob, onClick = onClick)
                 // Nothing to press: with a knob it still takes the focus, for the glow and so a tilt can land on it.
                 .let { if (knob && onClick == null && !controls) it.focusable() else it },
-        ) { content() }
+        ) { CompositionLocalProvider(LocalCardShape provides null) { content() } }
     }
 }
 

@@ -217,11 +217,11 @@ private fun ShelfContent(state: CarUiState, actions: CarActions, widthDp: Float,
     BackHandler { state.layoutPickerOpen = false }
     val active = state.activeDashLayoutId()
     val saved = state.savedDashLayouts()
-    class Choice(val id: String?, val name: String, val root: DashNode, val starred: Boolean)
+    class Choice(val id: String?, val name: String, val root: DashNode, val starred: Boolean, val cornerDp: Int? = null)
     val automaticName = stringResource(R.string.dash_layout_automatic)
     val choices = state.dashLayoutChoices().mapNotNull { id ->
         if (id == null) Choice(null, automaticName, automatic, false)
-        else saved.firstOrNull { it.id == id }?.let { Choice(it.id, it.name, it.root, it.favorite) }
+        else saved.firstOrNull { it.id == id }?.let { Choice(it.id, it.name, it.root, it.favorite, it.cornerDp) }
     }
     val cursor = choices.indexOfFirst { it.id == state.layoutPreviewId }.coerceAtLeast(0)
     // The knob drives the shelf itself, not the focus: the cards would take the focus back.
@@ -257,7 +257,8 @@ private fun ShelfContent(state: CarUiState, actions: CarActions, widthDp: Float,
         ) {
             DashLayoutThumbnail(c.root, widthDp, heightDp,
                 Modifier.width(thumbW + 8.dp).border(3.dp, ring, RoundedCornerShape(14.dp)).padding(4.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(3.dp))
+                    .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(3.dp),
+                cornerDp = c.cornerDp)
             Row(Modifier.height(nameRoom).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (c.id == active) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))

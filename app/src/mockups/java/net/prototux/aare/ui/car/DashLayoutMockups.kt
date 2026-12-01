@@ -83,8 +83,11 @@ class DashLayoutMockups {
     @Test fun saved() = shot(layout = musicFirst)
     @Test fun editorAutomatic() = shot(editing = true)
     @Test fun editorSaved() = shot(layout = musicFirst, editing = true)
+    /** Corners: the layout's at 6 dp, the speed and clock cards Round (a circle, a pill). */
+    @Test fun corners() = shot(layout = setLeafCorner(setLeafCorner(newCards, "speed", DASH_CORNER_ROUND), "clock", DASH_CORNER_ROUND), corner = 6, guide = true)
+    @Test fun editorCorners() = shot(layout = setLeafCorner(newCards, "speed", DASH_CORNER_ROUND), corner = 6, editing = true)
 
-    private fun shot(layout: DashNode? = null, editing: Boolean = false, guide: Boolean = false, picker: Boolean = false) {
+    private fun shot(layout: DashNode? = null, editing: Boolean = false, guide: Boolean = false, picker: Boolean = false, corner: Int? = null) {
         val state = CarUiState().apply {
             night = true
             theme = CarThemes.byId("aare")
@@ -102,7 +105,7 @@ class DashLayoutMockups {
             weather = Weather(18, "°C", 1, day = false)
             nextEvents = listOf(NextEvent("Coffee with Sam", startMs = System.currentTimeMillis() + 45 * 60_000, allDay = false, location = "Bern"))
             dashboardCards = DashCard.DEFAULT + DashCard.WEATHER
-            if (layout != null) { dashLayouts = DashLayoutStore().saveLayout(car, NamedDashLayout("l1", "Music first", layout)); dashboardCustom = true }
+            if (layout != null) { dashLayouts = DashLayoutStore().saveLayout(car, NamedDashLayout("l1", "Music first", layout, cornerDp = corner)); dashboardCustom = true }
             editingLayout = editing
             layoutPickerOpen = picker
             if (guide) trip = androidx.car.app.navigation.model.Trip.Builder()
@@ -122,6 +125,8 @@ class DashLayoutMockups {
                 .build()
         }
         paparazzi.snapshot {
+            // As a preview: the cards drawn as they end up, not fading in (morphFrom).
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) {
             CarTheme(night = true, theme = state.theme) {
                 val bars: @androidx.compose.runtime.Composable (androidx.compose.ui.Modifier) -> Unit = { m ->
                     androidx.compose.foundation.layout.Box(m.background(androidx.compose.ui.graphics.Color(0x8800C853)))
@@ -131,6 +136,7 @@ class DashLayoutMockups {
                     LocalDashCardHooks provides DashCardHooks(visualizer = bars),
                 ) { CarShell(state, NoActions, appContent = { _, m -> MapStandIn(true, m) }, navMap = { _, m -> MapStandIn(true, m) }) }
             }
+        }
         }
     }
 

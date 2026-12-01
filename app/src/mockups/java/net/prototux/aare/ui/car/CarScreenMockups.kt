@@ -79,9 +79,12 @@ class CarScreenMockups {
             dashboardCards = cards
         }
         paparazzi.snapshot {
+            // As a preview: the cards drawn as they end up, not fading in (morphFrom).
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalInspectionMode provides true) {
             CarTheme(night = state.night, theme = state.theme) {
                 CarShell(state, NoActions, appContent = { _, m -> MapStandIn(night, m) }, navMap = { _, m -> MapStandIn(night, m) })
             }
+        }
         }
     }
 
