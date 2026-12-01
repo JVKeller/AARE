@@ -329,7 +329,7 @@
     <string name="dash_layout_personalize_parked">When parked, or with Passenger mode on</string>
     <string name="dash_layout_automatic">Automatic</string>
     <string name="dash_layout_hide_rail_title">Hide the app rail</string>
-    <string name="dash_layout_hide_rail_hint">On this layout\'s dashboard, for cars with a knob: Home opens the apps. Touch-only screens keep the rail.</string>
+    <string name="dash_layout_hide_rail_hint">On this layout\'s dashboard, for cars with a knob or keys: Home opens the apps. Touch screens keep it until the knob is used.</string>
     <string name="dash_layout_switch">Dashboard layout</string>
     <string name="dash_layout_add_column">Add column</string>
     <string name="dash_layout_add_row">Add row</string>
