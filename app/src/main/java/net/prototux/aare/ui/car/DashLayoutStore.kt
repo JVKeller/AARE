@@ -30,6 +30,11 @@ internal data class NamedDashLayout(
      * null: Auto, what the car reports. A vehicles.json dpi still wins (see [resolveCarDensity]).
      */
     val densityDpi: Int? = null,
+    /**
+     * Its cards' corner radius in dp (0..[DASH_CORNER_MAX]); null: the theme's, so a layout saved
+     * before this draws as it did. A card can have its own ([DashNode.Leaf.cornerDp]).
+     */
+    val cornerDp: Int? = null,
 )
 
 /**
@@ -128,6 +133,14 @@ internal data class DashLayoutStore(
         val dpi = densityDpi?.coerceIn(DASH_DENSITY_MIN, DASH_DENSITY_MAX)
         if (current.layouts.none { it.id == layoutId && it.densityDpi != dpi }) return this
         return copy(entries = entries + (key to current.copy(layouts = current.layouts.map { if (it.id == layoutId) it.copy(densityDpi = dpi) else it })))
+    }
+
+    /** Sets [layoutId]'s corner radius (null: the theme's), clamped to 0..[DASH_CORNER_MAX]. */
+    fun setLayoutCorner(key: HeadUnitKey, layoutId: String, cornerDp: Int?): DashLayoutStore {
+        val current = entries[key] ?: return this
+        val corner = cornerDp?.let { clampCorner(it, round = false) }
+        if (current.layouts.none { it.id == layoutId && it.cornerDp != corner }) return this
+        return copy(entries = entries + (key to current.copy(layouts = current.layouts.map { if (it.id == layoutId) it.copy(cornerDp = corner) else it })))
     }
 
     /**
@@ -289,7 +302,8 @@ internal data class DashLayoutStore(
                         .put("name", layout.name)
                         .put("root", encodeNode(layout.root))
                         .apply { if (layout.favorite) put("fav", true) }
-                        .apply { layout.densityDpi?.let { put("dpi", it) } },
+                        .apply { layout.densityDpi?.let { put("dpi", it) } }
+                        .apply { layout.cornerDp?.let { put("r", it) } },
                 )
             }
             val huObj = JSONObject()
@@ -346,7 +360,8 @@ internal data class DashLayoutStore(
                     val nodeObj = lObj.optJSONObject("root") ?: continue
                     val parsedNode = decodeNode(nodeObj, depth = 0) ?: continue
                     layouts.add(NamedDashLayout(id, name, deduplicateLeafIds(normalizeTree(parsedNode)), favorite = lObj.optBoolean("fav", false),
-                        densityDpi = lObj.optInt("dpi", 0).takeIf { it > 0 }?.coerceIn(DASH_DENSITY_MIN, DASH_DENSITY_MAX)))
+                        densityDpi = lObj.optInt("dpi", 0).takeIf { it > 0 }?.coerceIn(DASH_DENSITY_MIN, DASH_DENSITY_MAX),
+                        cornerDp = (lObj.opt("r") as? Number)?.toInt()?.let { clampCorner(it, round = false) }))
                 }
                 val rawActive = huObj.optNonBlankString("active")
                 val validActive = rawActive?.takeIf { id -> layouts.any { it.id == id } }
@@ -364,6 +379,7 @@ internal data class DashLayoutStore(
                 .put("id", node.id)
                 .put("c", node.cardId)
                 .apply { if (node.hideWhenEmpty) put("hide", 1) }
+                .apply { node.cornerDp?.let { put("r", if (it == DASH_CORNER_ROUND) "round" else it) } }
             is DashNode.Split -> {
                 val weights = JSONArray()
                 for (w in node.weights) {
@@ -390,7 +406,12 @@ internal data class DashLayoutStore(
                         is Number -> v.toInt() != 0
                         else -> false
                     }
-                    DashNode.Leaf(id = id, cardId = cardId, hideWhenEmpty = hide)
+                    val corner = when (val v = obj.opt("r")) {
+                        "round" -> DASH_CORNER_ROUND
+                        is Number -> clampCorner(v.toInt(), round = false)
+                        else -> null
+                    }
+                    DashNode.Leaf(id = id, cardId = cardId, hideWhenEmpty = hide, cornerDp = corner)
                 }
                 "h", "v" -> {
                     val axis = if (obj.optString("t") == "h") SplitAxis.HORIZONTAL else SplitAxis.VERTICAL

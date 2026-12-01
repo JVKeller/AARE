@@ -337,6 +337,15 @@
     <string name="dash_layout_button_subtitle">A button above the microphone that switches layouts, for touch screens.</string>
     <string name="dash_layout_density_value">%1$d dpi</string>
     <string name="dash_layout_density_auto">Auto dpi</string>
+    <string name="dash_layout_corners_title">Card corners</string>
+    <string name="dash_layout_corners_theme">Theme corners</string>
+    <string name="dash_layout_corners_layout">Layout\'s corners</string>
+    <string name="dash_layout_corners_square">Square</string>
+    <string name="dash_layout_corners_value">%1$d dp corners</string>
+    <string name="dash_layout_corners_round">Round</string>
+    <string name="dash_layout_corners_hint">For every card in this layout. A card can have its own in its options.</string>
+    <string name="dash_layout_card_corners">Card corners</string>
+    <string name="dash_layout_card_own_corners">Own corners</string>
     <string name="dash_layout_density_title">Screen density</string>
     <string name="dash_layout_density_auto_long">Auto (%1$d dpi, from the car)</string>
     <string name="dash_layout_density_auto_unknown">Auto (from the car)</string>

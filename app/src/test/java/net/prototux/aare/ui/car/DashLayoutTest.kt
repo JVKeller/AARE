@@ -1030,6 +1030,64 @@ class DashLayoutTest {
     }
 
     @Test
+    fun cornersAreSavedPerLayoutAndPerCardAndOldLayoutsKeepTheThemes() {
+        val car = HeadUnitKey("Mazda Connect", 1700, 640)
+        val tree = DashNode.Split(SplitAxis.HORIZONTAL, listOf(
+            DashNode.Leaf("map", DashCard.MAP.id),
+            DashNode.Leaf("speed", DashCard.SPEED.id, cornerDp = DASH_CORNER_ROUND),
+            DashNode.Leaf("clock", DashCard.CLOCK.id, cornerDp = 0),
+        ), listOf(0.5f, 0.25f, 0.25f))
+        val store = DashLayoutStore()
+            .saveLayout(car, NamedDashLayout("a", "A", tree, cornerDp = 12), activate = true)
+            .saveLayout(car, NamedDashLayout("b", "B", DashNode.Leaf("map", DashCard.MAP.id)), activate = false)
+        val back = DashLayoutStore.fromJson(store.toJson())
+        assertEquals(store, back)
+        val a = back.forHeadUnit(car).layouts.first { it.id == "a" }
+        assertEquals(12, a.cornerDp)
+        assertEquals(DASH_CORNER_ROUND, a.root.findLeaf("speed")?.cornerDp)
+        assertEquals(0, a.root.findLeaf("clock")?.cornerDp)
+        assertNull(a.root.findLeaf("map")?.cornerDp)
+        assertNull(back.forHeadUnit(car).layouts.first { it.id == "b" }.cornerDp)
+        // Saved before corners: the theme's everywhere.
+        val old = """{"v":1,"hus":[{"hu":"Mazda Connect","w":1700,"h":640,"layouts":[{"id":"a","name":"A","root":{"t":"l","id":"map","c":"map","hide":1}}]}]}"""
+        val oldLayout = DashLayoutStore.fromJson(old).forHeadUnit(car).layouts.single()
+        assertNull(oldLayout.cornerDp)
+        assertNull(oldLayout.root.findLeaf("map")?.cornerDp)
+        // Out of range on disk, or set: clamped; a layout can't be Round, a card can.
+        val odd = """{"v":1,"hus":[{"hu":"Mazda Connect","w":1700,"h":640,"layouts":[{"id":"a","name":"A","r":500,"root":{"t":"l","id":"map","c":"map","r":-3}}]}]}"""
+        val oddLayout = DashLayoutStore.fromJson(odd).forHeadUnit(car).layouts.single()
+        assertEquals(DASH_CORNER_MAX, oddLayout.cornerDp)
+        assertEquals(0, oddLayout.root.findLeaf("map")?.cornerDp)
+        assertEquals(DASH_CORNER_MAX, back.setLayoutCorner(car, "a", DASH_CORNER_ROUND).forHeadUnit(car).layouts.first { it.id == "a" }.cornerDp)
+        assertNull(back.setLayoutCorner(car, "a", null).forHeadUnit(car).layouts.first { it.id == "a" }.cornerDp)
+        assertEquals(DASH_CORNER_ROUND, setLeafCorner(tree, "map", 5000).findLeaf("map")?.cornerDp)
+        assertEquals(DASH_CORNER_MAX, setLeafCorner(tree, "map", 41).findLeaf("map")?.cornerDp)
+        assertNull(setLeafCorner(tree, "speed", null).findLeaf("speed")?.cornerDp)
+        assertTrue(setLeafCorner(tree, "clock", 0) === tree)
+    }
+
+    @Test
+    fun aCardsCornersAreItsOwnThenItsLayoutsThenTheThemes() {
+        assertEquals(DASH_CORNER_ROUND, resolveCardCorner(leafCornerDp = DASH_CORNER_ROUND, layoutCornerDp = 8))
+        assertEquals(0, resolveCardCorner(leafCornerDp = 0, layoutCornerDp = 8))
+        assertEquals(8, resolveCardCorner(leafCornerDp = null, layoutCornerDp = 8))
+        assertNull(resolveCardCorner(leafCornerDp = null, layoutCornerDp = null))
+    }
+
+    @Test
+    fun theCarEditorsCornerButtonStepsThroughAndBack() {
+        // A layout: the theme's, Square, bigger steps, back to the theme's.
+        assertEquals(0, nextCornerStep(LAYOUT_CORNER_STEPS, null))
+        assertEquals(8, nextCornerStep(LAYOUT_CORNER_STEPS, 0))
+        assertNull(nextCornerStep(LAYOUT_CORNER_STEPS, DASH_CORNER_MAX))
+        // A value set on the phone goes to the next step up.
+        assertEquals(16, nextCornerStep(LAYOUT_CORNER_STEPS, 10))
+        // A card: up to Round, then back to its layout's.
+        assertEquals(DASH_CORNER_ROUND, nextCornerStep(CARD_CORNER_STEPS, DASH_CORNER_MAX))
+        assertNull(nextCornerStep(CARD_CORNER_STEPS, DASH_CORNER_ROUND))
+    }
+
+    @Test
     fun theDensityIsVehiclesJsonThenTheLayoutThenTheCar() {
         assertEquals(200, resolveCarDensity(vehicleDpi = 200, layoutDpi = 180, carDpi = 160))
         assertEquals(180, resolveCarDensity(vehicleDpi = null, layoutDpi = 180, carDpi = 160))
