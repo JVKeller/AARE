@@ -371,6 +371,63 @@ internal fun SpeedCard(car: CarData.State, modifier: Modifier) = Card(modifier, 
     }
 }
 
+/** Unit the speedometer displays and compares speed limits in. */
+internal enum class SpeedUnit(val perMps: Float) {
+    MPH(2.23694f),
+    KMH(3.6f),
+}
+
+/** Speedometer color band against the current road's speed limit. */
+internal enum class SpeedAlert {
+    /** At or below the limit, or speed/limit is unknown. */
+    NORMAL,
+    /** Over the limit by more than 0 and up to 10 in the displayed unit (yellow). */
+    WARN,
+    /** Over the limit by 11 or more in the displayed unit (red). */
+    OVER,
+}
+
+/** Threshold (in the displayed unit, mph or km/h) where speedometer text switches from yellow to red. */
+internal const val SPEED_OVER_RED_THRESHOLD = 11.0
+
+/**
+ * Classifies [speedMps] against [limitMps] in [unit] (mph or km/h):
+ * - unknown/invalid speed or limit, or at/below limit: [SpeedAlert.NORMAL]
+ * - over by > 0 and < 11 in [unit] (up to 10 over): [SpeedAlert.WARN]
+ * - over by >= 11 in [unit]: [SpeedAlert.OVER]
+ */
+internal fun speedAlert(speedMps: Float?, limitMps: Float?, unit: SpeedUnit): SpeedAlert {
+    if (speedMps == null || limitMps == null || limitMps <= 0f || !speedMps.isFinite() || !limitMps.isFinite()) {
+        return SpeedAlert.NORMAL
+    }
+    val over = (speedMps.toDouble() - limitMps.toDouble()) * unit.perMps.toDouble()
+    return speedAlertForOver(over)
+}
+
+/** Same classification as [speedAlert] when [speed] and [limit] are already in the card's unit (mph or km/h). */
+internal fun speedAlertInUnit(speed: Float?, limit: Float?): SpeedAlert {
+    if (speed == null || limit == null || limit <= 0f || !speed.isFinite() || !limit.isFinite()) {
+        return SpeedAlert.NORMAL
+    }
+    return speedAlertForOver(speed.toDouble() - limit.toDouble())
+}
+
+private fun speedAlertForOver(over: Double): SpeedAlert = when {
+    over <= SPEED_LIMIT_EPS -> SpeedAlert.NORMAL
+    over >= SPEED_OVER_RED_THRESHOLD - SPEED_LIMIT_EPS -> SpeedAlert.OVER
+    else -> SpeedAlert.WARN
+}
+
+private const val SPEED_LIMIT_EPS = 1e-4
+
+/** Speedometer text color for [alert], using the current car theme's warning/error tones. */
+@Composable
+internal fun speedAlertColor(alert: SpeedAlert): Color = when (alert) {
+    SpeedAlert.NORMAL -> Color.Unspecified
+    SpeedAlert.WARN -> LocalCarColors.current.yellow
+    SpeedAlert.OVER -> LocalCarColors.current.red
+}
+
 // ---------------------------------------------------------------- visualizer
 
 /** The music visualizer on its own card, while music plays. */
