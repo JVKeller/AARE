@@ -1067,6 +1067,21 @@ class DashLayoutTest {
     }
 
     @Test
+    fun aLayoutCanHideTheRailAndOldLayoutsKeepIt() {
+        val car = HeadUnitKey("Mazda Connect", 1700, 640)
+        val store = DashLayoutStore()
+            .saveLayout(car, NamedDashLayout("a", "A", DashNode.Leaf("map", DashCard.MAP.id)), activate = true)
+        assertFalse(store.forHeadUnit(car).layouts.single().hideRail)
+        val hidden = store.setLayoutHideRail(car, "a", true)
+        assertTrue(hidden.toJson().contains("\"norail\":true"))
+        val back = DashLayoutStore.fromJson(hidden.toJson())
+        assertEquals(hidden, back)
+        assertTrue(back.forHeadUnit(car).layouts.single().hideRail)
+        assertFalse(back.setLayoutHideRail(car, "a", false).toJson().contains("norail"))
+        assertTrue(store.setLayoutHideRail(car, "a", false) === store)
+    }
+
+    @Test
     fun aCardsCornersAreItsOwnThenItsLayoutsThenTheThemes() {
         assertEquals(DASH_CORNER_ROUND, resolveCardCorner(leafCornerDp = DASH_CORNER_ROUND, layoutCornerDp = 8))
         assertEquals(0, resolveCardCorner(leafCornerDp = 0, layoutCornerDp = 8))

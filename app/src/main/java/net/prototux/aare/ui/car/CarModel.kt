@@ -296,5 +296,10 @@ internal val CarUiState.layoutDensityDpi: Int?
     // In the editor, the layout edited shows whatever the Automatic/Custom setting.
     get() = if (!dashboardCustom && !editingLayout) null else headUnitKey?.let { dashLayouts.forHeadUnit(it).activeLayout?.densityDpi }
 
+/** The dashboard shows a layout that hides the app rail ([NamedDashLayout.hideRail]); the shell also needs a knob. */
+internal val CarUiState.layoutHidesRail: Boolean
+    get() = dashboardCustom && !editingLayout && screen == CarScreen.Dashboard &&
+        headUnitKey?.let { dashLayouts.forHeadUnit(it).activeLayout?.hideRail } == true
+
 internal val CarUiState.headUnitKey: HeadUnitKey?
     get() = if (headUnitName.isNotBlank() && screenWidthDp > 0 && screenHeightDp > 0) HeadUnitKey(headUnitName, screenWidthDp, screenHeightDp) else null
