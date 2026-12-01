@@ -1220,16 +1220,25 @@ internal fun Launcher(state: CarUiState, actions: CarActions, modifier: Modifier
 
 // ---------------------------------------------------------------- notices
 
+/** How long a banner stays: on a touch screen, and on a car with a knob (it stays while focused). */
+private const val NOTICE_MS = 8_000L
+private const val NOTICE_KNOB_MS = 15_000L
+
 @Composable
 internal fun NoticeOverlay(state: CarUiState, actions: CarActions, modifier: Modifier) {
     val notice = state.notices.firstOrNull() ?: return
-    LaunchedEffect(notice.key) {
-        delay(8_000)
+    // Stays while the knob is on it (to reach "Read aloud"), and longer on a car with a knob: getting
+    // to a banner takes a tilt and a turn or two, more than a glance and a tap.
+    var focused by remember(notice.key) { mutableStateOf(false) }
+    LaunchedEffect(notice.key, focused) {
+        if (focused) return@LaunchedEffect
+        delay(if (CarFocusVisibility.rotary) NOTICE_KNOB_MS else NOTICE_MS)
         actions.dismissNotice(notice)
     }
     Row(
         // Floats over the screen like the call strip: a knob tilt reaches it by its centre.
-        modifier.padding(16.dp).fillMaxWidth(0.6f).clip(MaterialTheme.shapes.large).rotaryArea(floating = true)
+        modifier.padding(16.dp).fillMaxWidth(0.6f).onFocusChanged { focused = it.hasFocus }
+            .clip(MaterialTheme.shapes.large).rotaryArea(floating = true)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .carClickable(MaterialTheme.shapes.large, onClick = notice.open?.let { open -> { open(); actions.dismissNotice(notice) } }).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
