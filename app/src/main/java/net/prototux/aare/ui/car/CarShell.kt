@@ -157,7 +157,10 @@ fun CarShell(
             val portrait = maxHeight > maxWidth
             // The visible area, not LocalConfiguration: that is the whole codec frame, margins included.
             val area = DpSize(maxWidth, maxHeight)
-            if (portrait || state.railBottom) {
+            // A layout may hide the rail on the dashboard, only where a knob and Home can stand in for it.
+            if (state.layoutHidesRail && CarFocusVisibility.rotary) {
+                ContentArea(state, actions, appContent, navMap, Modifier.fillMaxSize())
+            } else if (portrait || state.railBottom) {
                 Column(Modifier.fillMaxSize()) {
                     ContentArea(state, actions, appContent, navMap, Modifier.weight(1f))
                     Rail(state, actions, horizontal = true, area)
