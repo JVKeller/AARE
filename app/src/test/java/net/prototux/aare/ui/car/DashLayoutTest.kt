@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1101,6 +1102,19 @@ class DashLayoutTest {
         assertEquals(24f, cardInset(DASH_CORNER_ROUND, 120f, 300f).value, 0f)
         // A corner can't be rounder than round.
         assertEquals(cardInset(DASH_CORNER_ROUND, 60f, 60f), cardInset(DASH_CORNER_MAX, 60f, 60f))
+    }
+
+    @Test
+    fun aPillKeepsItsSmallInsetWhereTheRoomIsWanted() {
+        // A long pill (a turn card, 296 x 144: radius 72): close at the sides, as before top and bottom.
+        assertEquals(CardInsets(16.dp, 29.dp), cardInsets(DASH_CORNER_ROUND, 296f, 144f))
+        // A squarer one (a clock, 210 x 144): close top and bottom, where its text grows.
+        assertEquals(CardInsets(29.dp, 16.dp), cardInsets(DASH_CORNER_ROUND, 210f, 144f))
+        // Taller than wide (the weather, 131 x 144: radius 65.5): close at the sides.
+        assertEquals(CardInsets(15.dp, 27.dp), cardInsets(DASH_CORNER_ROUND, 131f, 144f))
+        // The content's corner still clears the curve.
+        for ((a, b) in listOf(0.22f to 0.4f)) assertTrue((1 - a) * (1 - a) + (1 - b) * (1 - b) < 1f)
+        assertEquals(CardInsets(0.dp, 0.dp), cardInsets(null, 296f, 144f))
     }
 
     @Test

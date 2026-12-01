@@ -698,7 +698,7 @@ internal fun Dashboard(
                         val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
                         CompositionLocalProvider(LocalDashEditing provides (editor != null),
                             LocalCardShape provides cardShape(corner, themeRadius),
-                            LocalCardInset provides cardInset(corner, rect.width, rect.height)) {
+                            LocalCardInset provides cardInsets(corner, rect.width, rect.height)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
                             if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = rect.height < 140f)
                             else EmptyCard(leaf.cardId, Modifier.fillMaxSize())
