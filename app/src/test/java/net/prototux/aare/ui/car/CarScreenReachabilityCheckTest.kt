@@ -79,6 +79,16 @@ class CarScreenReachabilityCheckTest {
             "carClickable's own long-press variant (the rail's 'open beside').",
         ),
         Allowed(
+            "src/main/java/net/prototux/aare/ui/car/CarFocus.kt",
+            "ring.clickable(interactionSource = null, indication = null",
+            "carClickable's own implementation without the highlight (a card that glows instead): no ripple, whose focus tint would linger.",
+        ),
+        Allowed(
+            "src/main/java/net/prototux/aare/ui/car/CarFocus.kt",
+            "ring.combinedClickable(interactionSource = null, indication = null",
+            "carClickable's own long-press variant without the highlight: no ripple, whose focus tint would linger.",
+        ),
+        Allowed(
             "src/main/java/net/prototux/aare/ui/car/HomeScreen.kt",
             ".clickable(enabled = false) {}",
             "Not a control: swallows taps behind the confirmation card so they don't reach the home screen.",
