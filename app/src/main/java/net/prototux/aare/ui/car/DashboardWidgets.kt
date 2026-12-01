@@ -80,7 +80,7 @@ internal fun WeatherChip(weather: Weather?) {
 
 /** The weather as a dashboard card: the sky and the temperature, big. */
 @Composable
-internal fun WeatherCard(weather: Weather) = BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+internal fun WeatherCard(weather: Weather) = BoxWithConstraints(Modifier.fillMaxSize().padding(cardPadding(12.dp)), contentAlignment = Alignment.Center) {
     // The icon and the temperature grow with the card: side by side when it's wide, stacked when it's tall.
     val tall = maxHeight > maxWidth * 0.9f
     val s = if (tall) cardScale(maxWidth, maxHeight, 160f, 200f, hi = 2.2f) else cardScale(maxWidth, maxHeight, 240f, 110f, hi = 2.2f)
@@ -110,7 +110,7 @@ internal fun CalendarAgendaCard(events: List<NextEvent>, onNavigate: (String) ->
     BoxWithConstraints(modifier) {
         // As many rows as the card's height holds (each the navigate button's touch target tall),
         // never a clipped one; room for one only, or one event: the single-event card.
-        val rows = agendaRowsThatFit(maxHeight, rowHeight, padding = AGENDA_PADDING, spacing = AGENDA_SPACING)
+        val rows = agendaRowsThatFit(maxHeight, rowHeight, padding = cardPad(AGENDA_PADDING), spacing = AGENDA_SPACING)
         val first = items.first()
         if (items.size == 1 || rows <= 1) {
             // A later day's event says which day; today's keeps the card's usual time (or "Today").
@@ -131,7 +131,7 @@ internal fun agendaRowsThatFit(height: Dp, rowHeight: Dp, padding: Dp, spacing: 
 
 @Composable
 private fun AgendaRows(items: List<AgendaItem>, rowHeight: Dp, context: Context, onNavigate: (String) -> Unit) {
-    Column(Modifier.padding(horizontal = 20.dp, vertical = AGENDA_PADDING), verticalArrangement = Arrangement.spacedBy(AGENDA_SPACING)) {
+    Column(Modifier.padding(cardPadding(20.dp, AGENDA_PADDING)), verticalArrangement = Arrangement.spacedBy(AGENDA_SPACING)) {
         items.forEach { item ->
             Row(Modifier.fillMaxWidth().height(rowHeight), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -165,7 +165,7 @@ internal fun CalendarCard(event: NextEvent, onNavigate: (String) -> Unit, modifi
     // The dismiss button also gives the knob somewhere to land when there's no place to navigate to.
     BoxWithConstraints(modifier) {
     val narrow = maxWidth < 220.dp
-    Column(Modifier.fillMaxSize().padding(start = if (narrow) 14.dp else 24.dp, end = if (narrow) 4.dp else 12.dp, top = 12.dp, bottom = if (narrow) 14.dp else 24.dp),
+    Column(Modifier.fillMaxSize().padding(cardPadding(start = if (narrow) 14.dp else 24.dp, top = 12.dp, end = if (narrow) 4.dp else 12.dp, bottom = if (narrow) 14.dp else 24.dp)),
         verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Event, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(if (narrow) 20.dp else 24.dp))
@@ -217,7 +217,7 @@ internal fun Wallpaper(ui: CarUiState, modifier: Modifier) {
 /** The latest message, for the third card of very wide dashboards. */
 @Composable
 internal fun LatestNotification(n: CarNotice, driving: Boolean) {
-    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.padding(cardPadding(24.dp)), verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Notifications, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))

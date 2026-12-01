@@ -4,6 +4,7 @@ import net.prototux.aare.ui.car.DASH_CORNER_ROUND
 import net.prototux.aare.ui.car.DASH_CORNER_STEP
 import net.prototux.aare.ui.car.DASH_CORNER_MAX
 import net.prototux.aare.ui.car.cornerLabel
+import net.prototux.aare.ui.car.cardInset
 import net.prototux.aare.ui.car.resolveCardCorner
 import net.prototux.aare.ui.car.setLeafCorner
 import androidx.compose.material.icons.rounded.RoundedCorner
@@ -999,8 +1000,10 @@ private fun PhoneLayoutCanvas(
                         .clickable { onTapLatest(leaf.id) },
                 ) {
                     Box(Modifier.fillMaxSize()) {
+                        // Clear of round corners, as on the car (whose themes' corners need nothing more).
+                        val inset = cardInset(resolveCardCorner(leaf.cornerDp, layoutCornerDp), rect.width, rect.height) * scale
                         Column(
-                            Modifier.fillMaxSize().padding(4.dp),
+                            Modifier.fillMaxSize().padding(maxOf(4.dp, inset)),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {

@@ -353,7 +353,10 @@ internal fun Modifier.editorDrag(editor: DashEditor?, leafId: String): Modifier 
 internal fun BoxScope.EditorVeil(editor: DashEditor, leaf: DashNode.Leaf, index: Int, rect: DashRect, geometry: DashGeometry) {
     val density = LocalDensity.current.density
     // The card's own shape, so the veil and its outline follow round corners.
-    val shape = cardShape(resolveCardCorner(leaf.cornerDp, editor.active?.cornerDp), LocalCarDimens.current.cardRadius)
+    val corner = resolveCardCorner(leaf.cornerDp, editor.active?.cornerDp)
+    val shape = cardShape(corner, LocalCarDimens.current.cardRadius)
+    // The name and buttons kept clear of round corners, as the card's own content is.
+    val inset = cardInset(corner, rect.width, rect.height)
     val mode = editor.mode
     val swapping = mode as? EditMode.Swap
     val isSource = swapping?.source == leaf.id
@@ -399,7 +402,7 @@ internal fun BoxScope.EditorVeil(editor: DashEditor, leaf: DashNode.Leaf, index:
         // At the top: the layout bar floats over the bottom edge.
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.padding(top = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(start = inset, top = maxOf(20.dp, inset), end = inset, bottom = inset), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(cardLabel(leaf.cardId)), style = MaterialTheme.typography.titleMedium, color = Color.White,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 8.dp))
             if (leaf.hideWhenEmpty) {
