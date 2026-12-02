@@ -61,6 +61,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Apps
@@ -82,6 +83,7 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -309,6 +311,7 @@ private fun Home() {
                             item { CertificatesCard(certs, state) }
                             item { VehicleOverridesCard() }
                             item { CarQuirksCard(settings) }
+                            item { CarCaptureCard(settings) }
                             item { LogCard() }
                             item { SettingsBackupCard(settings) { settingsGeneration++ } }
                             item { CarButtonsCard(settings) }
@@ -642,7 +645,6 @@ private fun ConnectionSettings(settings: Settings, refresh: Int) {
     var maxH by remember { mutableIntStateOf(settings.maxVideoHeight) }
     var forceH264 by remember { mutableStateOf(settings.forceH264) }
     var constantBitrate by remember { mutableStateOf(settings.constantBitrateVideo) }
-    var recordScreen by remember { mutableStateOf(settings.recordCarScreen) }
     var resume by remember { mutableStateOf(settings.resumeMedia) }
     var callsOnSpeaker by remember { mutableStateOf(settings.callsOnPhoneSpeaker) }
     var autoPair by remember { mutableStateOf(settings.autoPairCarBluetooth) }
@@ -729,9 +731,6 @@ private fun ConnectionSettings(settings: Settings, refresh: Int) {
             Toggle(stringResource(R.string.setup_toggle_force_h264_title), stringResource(R.string.setup_toggle_force_h264_subtitle), forceH264) { forceH264 = it; settings.forceH264 = it }
             Toggle(stringResource(R.string.setup_toggle_constant_bitrate_title), stringResource(R.string.setup_toggle_constant_bitrate_subtitle), constantBitrate) {
                 constantBitrate = it; settings.constantBitrateVideo = it
-            }
-            Toggle(stringResource(R.string.setup_toggle_record_screen_title), stringResource(R.string.setup_toggle_record_screen_subtitle), recordScreen) {
-                recordScreen = it; settings.recordCarScreen = it
             }
         }
         Section(stringResource(R.string.setup_section_your_cars)) {
@@ -2263,6 +2262,28 @@ private fun CarQuirkRows(car: String, known: KnownHeadUnits) {
     }
     QuirkRow(stringResource(R.string.quirks_mic_setup_title), stringResource(R.string.quirks_mic_setup_subtitle), q.micSetup, on, off) {
         set(q.copy(micSetup = it))
+    }
+}
+
+/** Car screen capture, for demos and bug reports: a video while the switch is on, or one picture. */
+@Composable
+private fun CarCaptureCard(settings: Settings) {
+    val live by net.prototux.aare.video.CarScreenshot.live.collectAsState()
+    var record by remember { mutableStateOf(settings.recordCarScreen) }
+    Section(stringResource(R.string.capture_section_title)) {
+        Toggle(stringResource(R.string.setup_toggle_record_screen_title), stringResource(R.string.setup_toggle_record_screen_subtitle), record) {
+            record = it; settings.recordCarScreen = it
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(if (live) R.string.capture_screenshot_hint else R.string.capture_screenshot_hint_offline),
+                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
+            FilledTonalButton(onClick = { net.prototux.aare.video.CarScreenshot.take() }, enabled = live) {
+                Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.capture_screenshot))
+            }
+        }
     }
 }
 
