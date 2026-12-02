@@ -1182,6 +1182,9 @@ internal fun PhoneLayoutEditorContent(
 
 // ---------------------------------------------------------------- interactive scaled canvas
 
+/** The space between the preview's frame and its cards. */
+private const val CANVAS_MARGIN_DP = 6f
+
 @Composable
 private fun PhoneLayoutCanvas(
     tree: DashNode,
@@ -1213,7 +1216,8 @@ private fun PhoneLayoutCanvas(
 
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val fit = remember(contentWidthDp, contentHeightDp, maxWidth) {
-            fitCanvasScale(contentWidthDp, contentHeightDp, maxWidth.value, maxCanvasHeightDp = 360f)
+            // The frame's margin comes off the room the cards get.
+            fitCanvasScale(contentWidthDp, contentHeightDp, maxWidth.value - 2 * CANVAS_MARGIN_DP, maxCanvasHeightDp = 360f)
         }
         val geometry = remember(tree, contentWidthDp, contentHeightDp) {
             layoutGeometry(tree, contentWidthDp, contentHeightDp, DEFAULT_GUTTER_DP)
@@ -1227,13 +1231,19 @@ private fun PhoneLayoutCanvas(
         } ?: geometry
         val scale = fit.scale
 
+        // The frame, with a margin inside it so its rounded corners don't cut off the outer cards' outlines.
+        Box(
+            Modifier
+                .size((fit.canvasWidthDp + 2 * CANVAS_MARGIN_DP).dp, (fit.canvasHeightDp + 2 * CANVAS_MARGIN_DP).dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                .padding(CANVAS_MARGIN_DP.dp),
+        ) {
         Box(
             Modifier
                 .size(fit.canvasWidthDp.dp, fit.canvasHeightDp.dp)
-                .onGloballyPositioned { onPlaced(CanvasPlace(it.positionInRoot(), scale)) }
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+                .onGloballyPositioned { onPlaced(CanvasPlace(it.positionInRoot(), scale)) },
         ) {
             // 1. Card tiles
             shownGeometry.leaves.forEach { leafLayout ->
@@ -1457,6 +1467,7 @@ private fun PhoneLayoutCanvas(
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)),
                 )
             }
+        }
         }
     }
 }
