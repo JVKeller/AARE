@@ -171,4 +171,12 @@ class DashLayoutPhoneEditorTest {
         assertTrue(phoneCanvasTileShowsLabel(tileWidthDp = 60f, tileHeightDp = 46f, padDp = 4f))
         assertFalse(phoneCanvasTileShowsLabel(tileWidthDp = 60f, tileHeightDp = 45f, padDp = 4f))
     }
+
+    @Test
+    fun aCopyIsNamedAfterItsLayoutAndStaysUnique() {
+        val fmt: (String) -> String = { "$it copy" }
+        assertEquals("Music first copy", copyLayoutName("Music first", listOf("Music first"), fmt))
+        assertEquals("Music first copy 2", copyLayoutName("Music first", listOf("Music first", "Music first copy"), fmt))
+        assertEquals("Music first copy 3", copyLayoutName("Music first", listOf("Music first copy", "Music first copy 2"), fmt))
+    }
 }
