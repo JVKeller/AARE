@@ -73,8 +73,26 @@ class VideoEncoder(
 
     private val pool = ArrayDeque<ByteArray>()
 
-    /** Also saves what's encoded to a file (a developer setting), or null. Set before [start]. */
-    var recorder: CarScreenRecorder? = null
+    /**
+     * Whether to also save what's encoded to a file (a developer setting), read at every frame so the
+     * switch works mid-session: on starts a new file at the next key frame, off saves it. Null: never.
+     */
+    var recording: (() -> Boolean)? = null
+    /** Makes the recorder for a new file. */
+    var newRecorder: (() -> CarScreenRecorder)? = null
+    private var recorder: CarScreenRecorder? = null // the encoder thread's, and stop()'s after it
+
+    /** On the encoder thread: starts or ends the file when the setting has changed. */
+    private fun syncRecorder() {
+        val want = runCatching { recording?.invoke() == true }.getOrDefault(false)
+        if (want && recorder == null) {
+            recorder = newRecorder?.invoke() ?: return
+            requestKeyFrame() // a file can only start on one
+        } else if (!want && recorder != null) {
+            recorder?.stop()
+            recorder = null
+        }
+    }
 
     fun start() {
         val t = HandlerThread("aare-video-enc", android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY).also { it.start() }
@@ -194,10 +212,12 @@ class VideoEncoder(
         codec = null
         runCatching { c.stop() }
         runCatching { c.release() }
-        recorder?.stop()
         runCatching { inputSurface.release() }
-        thread?.quitSafely()
+        val t = thread
         thread = null
+        // The recorder belongs to the encoder thread: save the file there, after any frame in flight.
+        if (t != null) { Handler(t.looper).post { recorder?.stop(); recorder = null }; t.quitSafely() }
+        else { recorder?.stop(); recorder = null }
     }
 
     private inner class Callback : MediaCodec.Callback() {
@@ -208,7 +228,7 @@ class VideoEncoder(
                 val buf = codec.getOutputBuffer(index)
                 if (buf != null && info.size > 0) {
                     buf.position(info.offset).limit(info.offset + info.size)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) recorder?.onFrame(buf, info) { codec.outputFormat }
+                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) { syncRecorder(); recorder?.onFrame(buf, info) { codec.outputFormat } }
                     if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
                         val cfg = ByteArray(info.size)
                         buf.get(cfg)
