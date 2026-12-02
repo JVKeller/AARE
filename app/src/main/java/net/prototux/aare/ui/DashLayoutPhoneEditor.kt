@@ -68,6 +68,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
@@ -219,6 +220,16 @@ internal fun nextLayoutName(existingNames: Collection<String>, format: (Int) -> 
     var n = 1
     while (format(n) in taken) n++
     return format(n)
+}
+
+/** A copy's name: "[name] copy" ([format]), then "… copy 2", "… copy 3" while taken. */
+internal fun copyLayoutName(name: String, existingNames: Collection<String>, format: (String) -> String): String {
+    val taken = existingNames.toSet()
+    val base = format(name)
+    if (base !in taken) return base
+    var n = 2
+    while ("$base $n" in taken) n++
+    return "$base $n"
 }
 
 /** Picks a unique stable layout id not currently in [existingIds]. */
@@ -416,6 +427,14 @@ internal fun DashLayoutPhoneEditor(settings: Settings) {
                         persist(store.saveLayout(key, NamedDashLayout(id, name, seed), activate = true))
                         editorTarget = EditorTarget(key, id)
                     },
+                    onCopy = { layout ->
+                        // Everything but the star: its cards, density, corners and rail. Opens on the copy.
+                        val entry = store.forHeadUnit(key)
+                        val id = nextLayoutId(entry.layouts.map { it.id })
+                        val name = copyLayoutName(layout.name, entry.layouts.map { it.name }) { ctx.getString(R.string.dash_layout_copy_name, it) }
+                        persist(store.saveLayout(key, layout.copy(id = id, name = name, favorite = false), activate = true))
+                        editorTarget = EditorTarget(key, id)
+                    },
                     onRename = { layout -> renameTarget = RenameTarget(key, layout.id, layout.name) },
                     onDelete = { layout -> removeTarget = RemoveTarget(key, layout.id, layout.name) },
                     onRemoveHeadUnit = { removeTarget = RemoveTarget(key, null, key.headUnitName) },
@@ -480,6 +499,7 @@ private fun HeadUnitLayoutBlock(
     onSelect: (String?) -> Unit,
     onEdit: (String?) -> Unit,
     onNew: () -> Unit,
+    onCopy: (NamedDashLayout) -> Unit,
     onRename: (NamedDashLayout) -> Unit,
     onDelete: (NamedDashLayout) -> Unit,
     onStar: (NamedDashLayout) -> Unit,
@@ -574,6 +594,9 @@ private fun HeadUnitLayoutBlock(
                         stringResource(if (layout.favorite) R.string.dash_layout_unfavorite else R.string.dash_layout_favorite),
                         tint = if (layout.favorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                IconButton(onClick = { onCopy(layout) }) {
+                    Icon(Icons.Rounded.ContentCopy, stringResource(R.string.dash_layout_copy), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
