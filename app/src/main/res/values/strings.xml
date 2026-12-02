@@ -393,6 +393,16 @@
     <string name="dash_layout_rename_title">Rename layout</string>
     <string name="dash_layout_rename_hint">Layout name</string>
     <string name="dash_layout_canvas_hint">Tap a card to select it. Long-press a card and drag it onto another to swap them. Drag the lines between cards to resize.</string>
+    <string name="dash_layout_canvas_hint_short">Tap to select · hold and drag to swap · drag lines to resize</string>
+    <string name="dash_layout_tab_card">Card</string>
+    <string name="dash_layout_tab_layout">Layout</string>
+    <string name="dash_layout_tap_card_hint">Tap a card to change it.</string>
+    <string name="dash_layout_quick_switch_title">Show in the car\'s quick switch</string>
+    <string name="dash_layout_summary_rail_hidden">Rail hidden</string>
+    <string name="dash_layout_summary_automatic">Car\'s default layout</string>
+    <string name="dash_layout_summary_one_card">1 card</string>
+    <string name="dash_layout_summary_cards">%1$d cards</string>
+    <string name="dash_layout_more_actions">More options</string>
     <string name="dash_weather_bar_title">Weather next to the clock</string>
     <string name="dash_weather_bar_subtitle">The temperature beside the time in the bar. A Weather card on the dashboard gets the weather either way. From Open-Meteo (it gets an approximate position, about 10 km).</string>
     <string name="dash_mode_title">Dashboard layout</string>
@@ -403,6 +413,7 @@
     <string name="dash_settings_card_options_title">Card options</string>
     <string name="dash_layout_tray_title">Cards</string>
     <string name="dash_layout_tray_hint">Long-press a card and drag it onto the layout, or tap it to add it beside the selected card.</string>
+    <string name="dash_layout_tray_hint_short">Tap to add · hold and drag onto the layout</string>
     <string name="dash_layout_drop_title">Add %1$s</string>
     <string name="dash_layout_drop_beside">Where, beside %1$s?</string>
     <string name="dash_layout_drop_replace">Replace %1$s instead</string>
