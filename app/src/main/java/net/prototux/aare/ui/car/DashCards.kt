@@ -472,7 +472,9 @@ internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifie
     }
     val current = queue.indexOfFirst { it.current }.coerceAtLeast(0)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = current)
-    LaunchedEffect(current, queue.size) { list.scrollToItem(current) }
+    // Only when the song changes: the app adding tracks as the list nears its end (queue.size) must not
+    // throw the list (and the knob, on a row that scrolls away) back to the current track.
+    LaunchedEffect(current, queue.getOrNull(current)?.id) { list.scrollToItem(current) }
     val editing = LocalDashEditing.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
     // One text size for every row (per-row fitting made them uneven): from the card's width.
