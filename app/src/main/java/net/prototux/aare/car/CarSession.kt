@@ -829,6 +829,7 @@ class CarSession(
         })
         enc.recording = { settings.recordCarScreen }
         enc.newRecorder = { net.prototux.aare.video.CarScreenRecorder(context) }
+        enc.screenshots = context
         enc.start()
         encoder = enc
 

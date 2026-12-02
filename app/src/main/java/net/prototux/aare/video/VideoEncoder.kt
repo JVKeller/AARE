@@ -83,6 +83,24 @@ class VideoEncoder(
     /** Makes the recorder for a new file. */
     var newRecorder: (() -> CarScreenRecorder)? = null
     private var recorder: CarScreenRecorder? = null // the encoder thread's, and stop()'s after it
+    /** Lets [CarScreenshot] take pictures of this stream; null: it can't. */
+    var screenshots: android.content.Context? = null
+    private var lastConfig: ByteArray? = null // encoder thread
+    private var shotKeyAsked = false // encoder thread
+
+    /** On the encoder thread: a picture asked for gets the next key frame, which is asked for. */
+    private fun syncScreenshot(buf: java.nio.ByteBuffer, info: MediaCodec.BufferInfo) {
+        val ctx = screenshots ?: return
+        if (!CarScreenshot.wanted) { shotKeyAsked = false; return }
+        if (info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME == 0) {
+            if (!shotKeyAsked) { shotKeyAsked = true; requestKeyFrame() }
+            return
+        }
+        shotKeyAsked = false
+        val frame = ByteArray(info.size)
+        buf.duplicate().get(frame)
+        CarScreenshot.onKeyFrame(ctx, kind.mime, width, height, lastConfig, frame)
+    }
 
     /** On the encoder thread: starts or ends the file when the setting has changed. */
     private fun syncRecorder() {
@@ -166,6 +184,7 @@ class VideoEncoder(
             c.start()
             inputSurface = surface
             codec = c
+            if (screenshots != null) CarScreenshot.setLive(true)
             net.prototux.aare.SessionAapLog.i("video encoder ${c.name} ${width}x$height@$fps ${bitrate / 1000} kb/s")
         } catch (e: Throwable) {
             surface?.let { runCatching { it.release() } }
@@ -212,6 +231,7 @@ class VideoEncoder(
     fun stop() {
         val c = codec ?: return
         codec = null
+        if (screenshots != null) CarScreenshot.setLive(false)
         runCatching { c.stop() }
         runCatching { c.release() }
         runCatching { inputSurface.release() }
@@ -230,10 +250,11 @@ class VideoEncoder(
                 val buf = codec.getOutputBuffer(index)
                 if (buf != null && info.size > 0) {
                     buf.position(info.offset).limit(info.offset + info.size)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) { syncRecorder(); recorder?.onFrame(buf, info) { codec.outputFormat } }
+                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) { syncRecorder(); recorder?.onFrame(buf, info) { codec.outputFormat }; syncScreenshot(buf, info) }
                     if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
                         val cfg = ByteArray(info.size)
                         buf.get(cfg)
+                        lastConfig = cfg
                         sink.onCodecConfig(cfg, 0, cfg.size)
                     } else {
                         val out = obtain(headroom + info.size)
