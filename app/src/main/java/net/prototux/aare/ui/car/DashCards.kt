@@ -169,7 +169,9 @@ internal fun TripCard(state: CarUiState, actions: CarActions, compact: Boolean, 
         val tripLine = listOfNotNull(
             arrival?.let { stringResource(R.string.dash_trip_arrival, it) }, timeLeft, distanceLeft,
         ).joinToString(" · ")
-        if (compact) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Only a really thin strip gets the one line; anything taller keeps the arrow big.
+        if (compact && maxHeight < 100.dp) {
             Row(Modifier.fillMaxSize().padding(cardPadding(16.dp, 0.dp)), verticalAlignment = Alignment.CenterVertically) {
                 arrow(52)
                 Spacer(Modifier.width(12.dp))
@@ -178,25 +180,51 @@ internal fun TripCard(state: CarUiState, actions: CarActions, compact: Boolean, 
                     if (tripLine.isNotEmpty()) FitText(tripLine, MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, minSize = 10.sp)
                 }
             }
-            return@Card
+            return@BoxWithConstraints
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(cardPadding(14.dp, 8.dp))) {
-            val wide = maxWidth > maxHeight * 1.6f
+            val h = maxHeight.value
+            val w = maxWidth.value
+            if (w < h * 1.9f && w >= h * 0.85f) {
+                // Neither long nor tall: the arrow beside the distance and road, the trip in a row under them.
+                // Sized by the height, and shrunk to fit the width, so the text grows with the card.
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        arrow(minOf(h * 0.5f, w * 0.32f).toInt())
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f, fill = false)) {
+                            turnDistance?.let { FitText(it, MaterialTheme.typography.displaySmall, maxSize = (h * 0.26f).coerceAtMost(110f).sp, minSize = 14.sp) }
+                            road?.let { FitText(it, MaterialTheme.typography.titleLarge, maxSize = (h * 0.14f).coerceAtMost(56f).sp, minSize = 11.sp) }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+                        (if (w < 360f) arrivalShort ?: arrival else arrival)?.let {
+                            FitText(it, MaterialTheme.typography.headlineMedium, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.primary,
+                                maxSize = (h * 0.2f).coerceAtMost(96f).sp, minSize = 12.sp)
+                        }
+                        timeLeft?.let { FitText(it, MaterialTheme.typography.titleLarge, Modifier.weight(1f, fill = false), maxSize = (h * 0.17f).coerceAtMost(80f).sp, minSize = 11.sp) }
+                        distanceLeft?.let { FitText(it, MaterialTheme.typography.titleMedium, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxSize = (h * 0.12f).coerceAtMost(44f).sp, minSize = 10.sp) }
+                    }
+                }
+                return@BoxWithConstraints
+            }
+            val wide = w >= h * 1.9f
             if (wide) {
                 // A short, wide card: the arrow as tall as the card beside the distance and road, the
                 // trip on the right; the text follows the card's height.
-                val h = maxHeight.value
                 val arrowSize = minOf(h * 0.9f, maxWidth.value * 0.3f).toInt()
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     arrow(arrowSize)
                     Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1.25f)) {
                         turnDistance?.let { FitText(it, MaterialTheme.typography.displaySmall, maxSize = (h * 0.34f).coerceAtMost(110f).sp, minSize = 14.sp) }
-                        road?.let { FitText(it, MaterialTheme.typography.titleLarge, maxSize = (h * 0.19f).coerceAtMost(56f).sp, minSize = 11.sp, maxLines = 2) }
+                        // Two lines only where there's height for them: a squeezed second line breaks words.
+                        road?.let { FitText(it, MaterialTheme.typography.titleLarge, maxSize = (h * 0.19f).coerceAtMost(56f).sp, minSize = 11.sp, maxLines = if (h < 150f) 1 else 2) }
                     }
                     Spacer(Modifier.width(10.dp))
                     // The trip shares the width with the turn, which matters more: the text shrinks to fit.
-                    Column(Modifier.weight(1.1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         val short = h < 150f
                         (if (short) arrivalShort ?: arrival else arrival)?.let { FitText(it, MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, maxSize = (h * 0.34f).coerceAtMost(96f).sp, minSize = 13.sp, textAlign = TextAlign.End) }
                         // A short card: no "Arrival" label (the time in color says it), the time and
@@ -230,6 +258,7 @@ internal fun TripCard(state: CarUiState, actions: CarActions, compact: Boolean, 
                         maxSize = (20 * s).sp, minSize = 11.sp, textAlign = TextAlign.Center) }
                 }
             }
+        }
         }
     }
 }

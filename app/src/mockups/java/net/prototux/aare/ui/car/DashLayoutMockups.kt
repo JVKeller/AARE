@@ -92,6 +92,11 @@ class DashLayoutMockups {
             DashNode.Leaf("weather", "weather"), DashNode.Leaf("speed", "speed")), listOf(0.36f, 0.24f, 0.2f, 0.2f)),
         DashNode.Split(SplitAxis.HORIZONTAL, listOf(DashNode.Leaf("media", "media"), DashNode.Leaf("queue", "queue")), listOf(0.6f, 0.4f)),
     ), listOf(0.28f, 0.72f))
+    /** The turn card at growing sizes, round like the user's: its text should only grow. */
+    @Test fun tripSweep() = shot(layout = (0 until 5).fold(tripSweepLayout as DashNode) { l, i -> setLeafCorner(l, "trip-$i", DASH_CORNER_ROUND) }, corner = 6, guide = true)
+    private val tripSweepLayout = DashNode.Split(SplitAxis.HORIZONTAL, listOf(0.22f, 0.3f, 0.4f, 0.55f, 0.75f).mapIndexed { i, f ->
+        DashNode.Split(SplitAxis.VERTICAL, listOf(DashNode.Leaf("trip-$i", "trip"), DashNode.Leaf("clock-$i", "clock")), listOf(f, 1 - f))
+    }, listOf(0.19f, 0.19f, 0.19f, 0.19f, 0.24f))
     @Test fun editorCorners() = shot(layout = setLeafCorner(newCards, "speed", DASH_CORNER_ROUND), corner = 6, editing = true)
 
     /** The editor's dialogs: a card pressed, the layout's name, the Layout button. */
