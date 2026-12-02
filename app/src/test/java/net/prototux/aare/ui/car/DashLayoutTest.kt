@@ -1105,15 +1105,17 @@ class DashLayoutTest {
     }
 
     @Test
-    fun aPillKeepsItsSmallInsetWhereTheRoomIsWanted() {
-        // A long pill (a turn card, 296 x 144: radius 72): close at the sides, as before top and bottom.
-        assertEquals(CardInsets(16.dp, 29.dp), cardInsets(DASH_CORNER_ROUND, 296f, 144f))
-        // A squarer one (a clock, 210 x 144): close top and bottom, where its text grows.
+    fun aRoundCardKeepsItsSmallInsetTopAndBottomUnlessItsTall() {
+        // A long pill (a turn card, 296 x 144: radius 72): close top and bottom, further in at the ends.
+        assertEquals(CardInsets(40.dp, 9.dp), cardInsets(DASH_CORNER_ROUND, 296f, 144f))
+        // A squarer one (a clock, 210 x 144): close top and bottom.
         assertEquals(CardInsets(29.dp, 16.dp), cardInsets(DASH_CORNER_ROUND, 210f, 144f))
-        // Taller than wide (the weather, 131 x 144: radius 65.5): close at the sides.
-        assertEquals(CardInsets(15.dp, 27.dp), cardInsets(DASH_CORNER_ROUND, 131f, 144f))
+        // A little taller than wide (the weather, 131 x 144: radius 65.5): still close top and bottom.
+        assertEquals(CardInsets(27.dp, 15.dp), cardInsets(DASH_CORNER_ROUND, 131f, 144f))
+        // Clearly tall (a column, 144 x 300): close at the sides.
+        assertEquals(CardInsets(9.dp, 40.dp), cardInsets(DASH_CORNER_ROUND, 144f, 300f))
         // The content's corner still clears the curve.
-        for ((a, b) in listOf(0.22f to 0.4f)) assertTrue((1 - a) * (1 - a) + (1 - b) * (1 - b) < 1f)
+        for ((a, b) in listOf(INSETS, LONG_INSETS)) assertTrue((1 - a) * (1 - a) + (1 - b) * (1 - b) < 1f)
         assertEquals(CardInsets(0.dp, 0.dp), cardInsets(null, 296f, 144f))
     }
 
