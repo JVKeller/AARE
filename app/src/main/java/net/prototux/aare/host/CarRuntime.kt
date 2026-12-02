@@ -621,7 +621,9 @@ class CarRuntime(
             }
         }
         scope.launch {
-            media.queue.collect { q -> ui.mediaQueue = q.map { QueueTrack(it.id, it.title, it.subtitle, it.current) } }
+            media.queue.collect { q ->
+                ui.mediaQueue = q.map { QueueTrack(it.id, it.title, it.subtitle, it.current, it.art, it.artUri, it.artData, it.owner) }
+            }
         }
         scope.launch {
             media.playback.collectLatest { p ->
@@ -1342,7 +1344,9 @@ class CarRuntime(
         val dashCardHooks = remember {
             DashCardHooks(icon = icons::load, visualizer = { mod -> media.DashVisual(mod) },
                 video = { mod -> VideoCard(ui.drivingRestricted, onExpand = ::expandVideo, modifier = mod) },
-                hasVideo = { VideoSession.item != null })
+                hasVideo = { VideoSession.item != null },
+                cachedMediaArt = media::cachedArt,
+                loadMediaArt = media::loadArt)
         }
         CompositionLocalProvider(
             // The density the car screen is drawn at: the car's, or the shown layout's own (applyDensity).

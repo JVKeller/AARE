@@ -6,10 +6,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.text.TextAutoSize
+import android.graphics.Bitmap
+import android.net.Uri
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -84,6 +89,10 @@ internal class DashCardHooks(
     val video: @Composable (Modifier) -> Unit = {},
     /** Whether a video is open (playing or paused) for the video card. */
     val hasVideo: () -> Boolean = { false },
+    /** Cached artwork for a queue track (or null if not in memory yet). */
+    val cachedMediaArt: (Uri?, ByteArray?, String?, Int) -> Bitmap? = { _, _, _, _ -> null },
+    /** Loads artwork for a queue track off the main thread and caches it. */
+    val loadMediaArt: suspend (Uri?, ByteArray?, String?, Int) -> Bitmap? = { _, _, _, _ -> null },
 )
 
 internal val LocalDashCardHooks = staticCompositionLocalOf { DashCardHooks() }
@@ -362,6 +371,63 @@ internal fun SpeedCard(car: CarData.State, modifier: Modifier) = Card(modifier, 
     }
 }
 
+/** Unit the speedometer displays and compares speed limits in. */
+internal enum class SpeedUnit(val perMps: Float) {
+    MPH(2.23694f),
+    KMH(3.6f),
+}
+
+/** Speedometer color band against the current road's speed limit. */
+internal enum class SpeedAlert {
+    /** At or below the limit, or speed/limit is unknown. */
+    NORMAL,
+    /** Over the limit by more than 0 and up to 10 in the displayed unit (yellow). */
+    WARN,
+    /** Over the limit by 11 or more in the displayed unit (red). */
+    OVER,
+}
+
+/** Threshold (in the displayed unit, mph or km/h) where speedometer text switches from yellow to red. */
+internal const val SPEED_OVER_RED_THRESHOLD = 11.0
+
+/**
+ * Classifies [speedMps] against [limitMps] in [unit] (mph or km/h):
+ * - unknown/invalid speed or limit, or at/below limit: [SpeedAlert.NORMAL]
+ * - over by > 0 and < 11 in [unit] (up to 10 over): [SpeedAlert.WARN]
+ * - over by >= 11 in [unit]: [SpeedAlert.OVER]
+ */
+internal fun speedAlert(speedMps: Float?, limitMps: Float?, unit: SpeedUnit): SpeedAlert {
+    if (speedMps == null || limitMps == null || limitMps <= 0f || !speedMps.isFinite() || !limitMps.isFinite()) {
+        return SpeedAlert.NORMAL
+    }
+    val over = (speedMps.toDouble() - limitMps.toDouble()) * unit.perMps.toDouble()
+    return speedAlertForOver(over)
+}
+
+/** Same classification as [speedAlert] when [speed] and [limit] are already in the card's unit (mph or km/h). */
+internal fun speedAlertInUnit(speed: Float?, limit: Float?): SpeedAlert {
+    if (speed == null || limit == null || limit <= 0f || !speed.isFinite() || !limit.isFinite()) {
+        return SpeedAlert.NORMAL
+    }
+    return speedAlertForOver(speed.toDouble() - limit.toDouble())
+}
+
+private fun speedAlertForOver(over: Double): SpeedAlert = when {
+    over <= SPEED_LIMIT_EPS -> SpeedAlert.NORMAL
+    over >= SPEED_OVER_RED_THRESHOLD - SPEED_LIMIT_EPS -> SpeedAlert.OVER
+    else -> SpeedAlert.WARN
+}
+
+private const val SPEED_LIMIT_EPS = 1e-4
+
+/** Speedometer text color for [alert], using the current car theme's warning/error tones. */
+@Composable
+internal fun speedAlertColor(alert: SpeedAlert): Color = when (alert) {
+    SpeedAlert.NORMAL -> Color.Unspecified
+    SpeedAlert.WARN -> LocalCarColors.current.yellow
+    SpeedAlert.OVER -> LocalCarColors.current.red
+}
+
 // ---------------------------------------------------------------- visualizer
 
 /** The music visualizer on its own card, while music plays. */
@@ -480,40 +546,88 @@ internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifie
     val editing = LocalDashEditing.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
     // One text size for every row (per-row fitting made them uneven): from the card's width.
-    val titleSize = (maxWidth.value / 12f).coerceIn(14f, 18f).sp
-    val subSize = (titleSize.value * 0.72f).coerceAtLeast(10f).sp
+    val titleSize = (maxWidth.value / 12f).coerceIn(15f, 18f).sp
+    val subSize = (titleSize.value * 0.78f).coerceAtLeast(12f).sp
     Column(Modifier.fillMaxSize().padding(cardPadding(8.dp, 10.dp))) {
         Text(stringResource(R.string.dash_queue_title), style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list) {
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             // keyed on the position too: buggy apps repeat queue ids, and duplicate keys crash the list
             itemsIndexed(queue, key = { i, t -> "$i:${t.id}" }) { _, track ->
-                val shape = MaterialTheme.shapes.medium
+                val shape = MaterialTheme.shapes.small
+                val thumb = rememberQueueArt(track, state.nowPlaying?.art)
+                val onBg = if (track.current) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                val subColor = if (track.current) onBg.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
+                    Modifier.fillMaxWidth().heightIn(min = QUEUE_ROW_MIN_HEIGHT).clip(shape)
                         .background(if (track.current) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                         .carClickable(shape, enabled = !editing && !track.current) { actions.mediaSkipTo(track) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(start = 8.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                        if (track.current) Icon(Icons.Rounded.GraphicEq, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
-                    }
-                    Spacer(Modifier.width(6.dp))
+                    QueueThumbnail(thumb, current = track.current)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        val onBg = if (track.current) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                         Text(track.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = titleSize, lineHeight = titleSize * 1.2f),
                             color = onBg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (track.subtitle.isNotEmpty()) {
-                            Text(track.subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = subSize, lineHeight = subSize * 1.2f), maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, color = if (track.current) onBg else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(track.subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = subSize, lineHeight = subSize * 1.2f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, color = subColor)
                         }
+                    }
+                    if (track.current) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Rounded.Equalizer, null, tint = onBg, modifier = Modifier.size(22.dp))
                     }
                 }
             }
         }
     }
     }
+}
+
+private val QUEUE_ROW_MIN_HEIGHT = 56.dp
+private val QUEUE_ART_SIZE = 40.dp
+private val QUEUE_ART_CORNER = 8.dp
+private const val QUEUE_ART_PX = 128
+
+/** Square rounded album-art thumbnail for a queue row, or a neutral music-note tile when unavailable. */
+@Composable
+private fun QueueThumbnail(art: Bitmap?, current: Boolean) {
+    val shape = RoundedCornerShape(QUEUE_ART_CORNER)
+    if (art != null) {
+        Image(art.asImageBitmap(), null, Modifier.size(QUEUE_ART_SIZE).clip(shape), contentScale = ContentScale.Crop)
+    } else {
+        val tileBg = if (current) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
+            else MaterialTheme.colorScheme.surfaceContainerHighest
+        val iconTint = if (current) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        Box(Modifier.size(QUEUE_ART_SIZE).clip(shape).background(tileBg), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.MusicNote, null, tint = iconTint, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+/** Resolves a queue track's thumbnail from its embedded bitmap, cached/async URI or bytes, or now-playing art for the active row. */
+@Composable
+private fun rememberQueueArt(track: QueueTrack, nowPlayingArt: Bitmap?): Bitmap? {
+    if (track.art != null) return track.art
+    val hooks = LocalDashCardHooks.current
+    val uri = track.artUri
+    val data = track.artData
+    val owner = track.owner
+    val dataKey = remember(data) { data?.let { "${it.size}:${it.contentHashCode()}" } }
+    val hasSource = uri != null || data != null
+    val loaded by produceState(
+        initialValue = if (hasSource) hooks.cachedMediaArt(uri, data, owner, QUEUE_ART_PX) else null,
+        key1 = uri, key2 = dataKey, key3 = owner,
+    ) {
+        if (!hasSource) { value = null; return@produceState }
+        val cached = hooks.cachedMediaArt(uri, data, owner, QUEUE_ART_PX)
+        if (cached != null) { value = cached; return@produceState }
+        value = hooks.loadMediaArt(uri, data, owner, QUEUE_ART_PX)
+    }
+    return loaded ?: if (track.current) nowPlayingArt else null
 }
 
 /**
