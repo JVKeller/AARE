@@ -43,11 +43,12 @@ private const val CORNER_INSET = 0.4f
 internal data class CardInsets(val horizontal: Dp, val vertical: Dp)
 
 /**
- * [cardInset] per axis, so a pill doesn't lose room it doesn't need to: the content's corner only
- * has to stay inside the curve, (1 − a)² + (1 − b)² < 1 for insets a and b in radii, and 0.22 by
- * 0.4 does that as well as 0.4 by 0.4. The small one goes where the room is wanted: along a long
- * card (a turn card: its arrow and text spread sideways), across a squarer one (a clock, the
- * weather: their text grows with the shorter side).
+ * [cardInset] per axis, so a round card doesn't lose room it doesn't need to. Only the content's
+ * corner has to stay inside the curve: (1 − a)² + (1 − b)² < 1 for insets a and b in radii, so a
+ * small inset on one axis is paid for with a bigger one on the other. The small one goes across a
+ * card's short side, where its text runs out of room first: top and bottom on a wide pill (a turn
+ * card, a clock, the weather), the sides on a tall one. A long pill (one side 1.8 × the other) has
+ * width to spare along, so it goes closer still across.
  */
 internal fun cardInsets(cornerDp: Int?, widthDp: Float, heightDp: Float): CardInsets {
     if (cornerDp == null) return CardInsets(0.dp, 0.dp)
@@ -56,15 +57,20 @@ internal fun cardInsets(cornerDp: Int?, widthDp: Float, heightDp: Float): CardIn
     val half = minOf(w, h) / 2
     val radius = if (cornerDp >= DASH_CORNER_ROUND) half else minOf(cornerDp.toFloat(), half)
     val long = maxOf(w, h) >= minOf(w, h) * LONG_CARD
-    val along = if (long) CORNER_INSET_SMALL else CORNER_INSET
-    val across = if (long) CORNER_INSET else CORNER_INSET_SMALL
-    val wide = w >= h
-    return CardInsets(ceil(radius * if (wide) along else across).dp, ceil(radius * if (wide) across else along).dp)
+    val (across, along) = if (long) LONG_INSETS else INSETS
+    // Across the height unless the card is clearly tall.
+    val tall = h >= w * TALL_CARD
+    return if (tall) CardInsets(ceil(radius * across).dp, ceil(radius * along).dp)
+    else CardInsets(ceil(radius * along).dp, ceil(radius * across).dp)
 }
 
-private const val CORNER_INSET_SMALL = 0.22f
+/** (across, along) in radii; each pair keeps the content's corner inside the curve ([cardInsets]). */
+internal val INSETS = 0.22f to 0.4f
+internal val LONG_INSETS = 0.12f to 0.55f
 /** A card this many times longer than it is wide counts as long ([cardInsets]). */
 private const val LONG_CARD = 1.8f
+/** A card this many times taller than it is wide counts as tall: its sides get the small inset. */
+private const val TALL_CARD = 1.4f
 
 /** A dashboard card's [cardInsets], set by the dashboard with [LocalCardShape]; zero elsewhere. */
 internal val LocalCardInset = staticCompositionLocalOf { CardInsets(0.dp, 0.dp) }

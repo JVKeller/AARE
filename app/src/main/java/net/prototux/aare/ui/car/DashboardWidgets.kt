@@ -83,11 +83,11 @@ internal fun WeatherChip(weather: Weather?) {
 internal fun WeatherCard(weather: Weather) = BoxWithConstraints(Modifier.fillMaxSize().padding(cardPadding(12.dp)), contentAlignment = Alignment.Center) {
     // The icon and the temperature grow with the card: side by side when it's wide, stacked when it's tall.
     val tall = maxHeight > maxWidth * 0.9f
-    val s = if (tall) cardScale(maxWidth, maxHeight, 160f, 200f, hi = 2.2f) else cardScale(maxWidth, maxHeight, 240f, 110f, hi = 2.2f)
+    val s = if (tall) cardScale(maxWidth, maxHeight, 160f, 200f, hi = 3.5f) else cardScale(maxWidth, maxHeight, 190f, 100f, hi = 3.5f)
     val icon: @Composable () -> Unit = { Icon(weatherIcon(weather), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((56 * s).dp)) }
     val temp: @Composable () -> Unit = {
         FitText("${weather.temperature}${weather.unit}", MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface,
-            maxSize = (36 * s).sp, minSize = 14.sp)
+            maxSize = (44 * s).sp, minSize = 14.sp)
     }
     if (tall) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) { icon(); Spacer(Modifier.height(6.dp)); temp() }

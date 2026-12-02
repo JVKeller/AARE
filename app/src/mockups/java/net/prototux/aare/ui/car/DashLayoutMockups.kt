@@ -85,6 +85,13 @@ class DashLayoutMockups {
     @Test fun editorSaved() = shot(layout = musicFirst, editing = true)
     /** Corners: the layout's at 6 dp, the speed and clock cards Round (a circle, a pill). */
     @Test fun corners() = shot(layout = setLeafCorner(setLeafCorner(newCards, "speed", DASH_CORNER_ROUND), "clock", DASH_CORNER_ROUND), corner = 6, guide = true)
+    /** A row of round cards on top (a pill turn card, clock, weather, speed) over music and the queue. */
+    @Test fun roundTop() = shot(layout = listOf("trip", "clock", "weather", "speed").fold(roundTopLayout as DashNode) { l, id -> setLeafCorner(l, id, DASH_CORNER_ROUND) }, corner = 6, guide = true)
+    private val roundTopLayout = DashNode.Split(SplitAxis.VERTICAL, listOf(
+        DashNode.Split(SplitAxis.HORIZONTAL, listOf(DashNode.Leaf("trip", "trip"), DashNode.Leaf("clock", "clock"),
+            DashNode.Leaf("weather", "weather"), DashNode.Leaf("speed", "speed")), listOf(0.36f, 0.24f, 0.2f, 0.2f)),
+        DashNode.Split(SplitAxis.HORIZONTAL, listOf(DashNode.Leaf("media", "media"), DashNode.Leaf("queue", "queue")), listOf(0.6f, 0.4f)),
+    ), listOf(0.28f, 0.72f))
     @Test fun editorCorners() = shot(layout = setLeafCorner(newCards, "speed", DASH_CORNER_ROUND), corner = 6, editing = true)
 
     /** The editor's dialogs: a card pressed, the layout's name, the Layout button. */
