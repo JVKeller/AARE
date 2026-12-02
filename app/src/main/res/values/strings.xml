@@ -377,6 +377,13 @@
     <string name="dash_layout_divider_grabbed">Turn to resize, press to finish</string>
     <string name="dash_layout_map_elsewhere">The map is in another card</string>
     <string name="dash_layout_automatic_hint">Automatic layout. Any change makes it your own.</string>
+    <string name="dash_layout_layout">Layout</string>
+    <string name="dash_layout_layouts">Layouts</string>
+    <string name="dash_layout_add_beside">Add beside</string>
+    <string name="dash_layout_swap_hint">Press the card to swap with. Back cancels.</string>
+    <string name="dash_layout_swap_cancel">Swapping this one</string>
+    <string name="dash_layout_toggle_on">%1$s: On</string>
+    <string name="dash_layout_toggle_off">%1$s: Off</string>
     <string name="dash_layout_too_small">That doesn\'t fit: a card would get too small</string>
     <string name="dash_layout_phone_empty">Connect to a car once so AARE remembers its screen size.</string>
     <string name="dash_layout_hu_size">%1$d × %2$d dp</string>

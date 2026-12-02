@@ -743,6 +743,18 @@ internal fun nextCornerStep(steps: List<Int?>, current: Int?): Int? {
     return next ?: steps.first()
 }
 
+/**
+ * One step of [steps] [up] or down from [current]: up from the last (or down from the first) wraps
+ * through null, the theme's (a layout) or the layout's (a card). A value set on the phone between two
+ * steps goes to the nearest one that way.
+ */
+internal fun stepCorner(steps: List<Int?>, current: Int?, up: Boolean): Int? {
+    val values = steps.filterNotNull()
+    if (up) return nextCornerStep(steps, current)
+    if (current == null) return values.last()
+    return values.lastOrNull { it < current }
+}
+
 internal fun nextUniqueLeafId(base: String, usedIds: Set<String>, preferred: String? = null): String {
     if (!preferred.isNullOrBlank() && preferred !in usedIds) return preferred
     val seed = base.trim().ifEmpty { "card" }

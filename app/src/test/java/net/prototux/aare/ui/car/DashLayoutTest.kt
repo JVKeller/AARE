@@ -1131,6 +1131,22 @@ class DashLayoutTest {
     }
 
     @Test
+    fun theCarEditorsCornerStepperGoesBothWays() {
+        // Up is the old button's step.
+        assertEquals(0, stepCorner(LAYOUT_CORNER_STEPS, null, up = true))
+        assertEquals(DASH_CORNER_ROUND, stepCorner(CARD_CORNER_STEPS, DASH_CORNER_MAX, up = true))
+        // Down: the next step below; from Square back to the theme's (or the layout's).
+        assertEquals(16, stepCorner(LAYOUT_CORNER_STEPS, 24, up = false))
+        assertNull(stepCorner(LAYOUT_CORNER_STEPS, 0, up = false))
+        // Down from the theme's or the layout's wraps to the roundest: Round for a card.
+        assertEquals(DASH_CORNER_MAX, stepCorner(LAYOUT_CORNER_STEPS, null, up = false))
+        assertEquals(DASH_CORNER_ROUND, stepCorner(CARD_CORNER_STEPS, null, up = false))
+        assertEquals(DASH_CORNER_MAX, stepCorner(CARD_CORNER_STEPS, DASH_CORNER_ROUND, up = false))
+        // A value set on the phone between steps goes to the nearest one below.
+        assertEquals(8, stepCorner(LAYOUT_CORNER_STEPS, 10, up = false))
+    }
+
+    @Test
     fun theDensityIsVehiclesJsonThenTheLayoutThenTheCar() {
         assertEquals(200, resolveCarDensity(vehicleDpi = 200, layoutDpi = 180, carDpi = 160))
         assertEquals(180, resolveCarDensity(vehicleDpi = null, layoutDpi = 180, carDpi = 160))
