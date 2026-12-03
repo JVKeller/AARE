@@ -111,7 +111,9 @@ fun CarAppScreen(conn: CarAppConnection, runtime: CarRuntime, modifier: Modifier
                 }
             }
         }
-        if (compact && onOpen != null) Box(Modifier.fillMaxSize().carClickable(RectangleShape, onClick = onOpen))
+        // The whole map card is one tap target: with the knob, the card's own glow marks it (see Card), so no
+        // item ring on top of it (it took over from the glow after a second, a thicker square ring).
+        if (compact && onOpen != null) Box(Modifier.fillMaxSize().carClickable(RectangleShape, highlight = !CarFocusVisibility.rotary, onClick = onOpen))
         conn.alert?.let { AlertCard(it, conn, host, Modifier.align(Alignment.TopCenter)) }
     }
 }
