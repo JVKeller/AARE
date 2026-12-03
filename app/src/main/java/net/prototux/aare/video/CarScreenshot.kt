@@ -24,7 +24,7 @@ import kotlin.concurrent.thread
 
 /**
  * Saves a picture of the car screen, as it's sent to the car, to a PNG in AARE's own folder
- * (Android/data/net.prototux.aare/files/Pictures, no permission needed). [VideoEncoder] hands over
+ * (Android/data/net.prototux.aare/files/Pictures, no permission needed), or the folder picked in [CaptureFolder]. [VideoEncoder] hands over
  * the next key frame after [take]; it's decoded off the encoder's thread. Decoding the stream,
  * rather than copying the window, also catches what hosted apps draw on their own surfaces.
  */
@@ -52,12 +52,12 @@ object CarScreenshot {
                 val file = File(dir, "car-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".png")
                 file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 bitmap.recycle()
-                file
+                CaptureFolder.deliver(app, file, "image/png")
             }
-            result.onSuccess { DiagLog.add("car screenshot saved: ${it.name}") }
+            result.onSuccess { DiagLog.add("car screenshot saved: $it") }
                 .onFailure { DiagLog.add("car screenshot failed (${it.javaClass.simpleName}: ${it.message})") }
             Handler(Looper.getMainLooper()).post {
-                Toast.makeText(app, result.fold({ app.getString(R.string.capture_screenshot_saved, it.name) },
+                Toast.makeText(app, result.fold({ app.getString(R.string.capture_screenshot_saved, it) },
                     { app.getString(R.string.capture_screenshot_failed) }), Toast.LENGTH_SHORT).show()
             }
         }

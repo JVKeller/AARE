@@ -2270,6 +2270,11 @@ private fun CarQuirkRows(car: String, known: KnownHeadUnits) {
 private fun CarCaptureCard(settings: Settings) {
     val live by net.prototux.aare.video.CarScreenshot.live.collectAsState()
     var record by remember { mutableStateOf(settings.recordCarScreen) }
+    val ctx = LocalContext.current
+    var folder by remember { mutableStateOf(net.prototux.aare.video.CaptureFolder.chosen(ctx)) }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) { net.prototux.aare.video.CaptureFolder.choose(ctx, tree); folder = tree }
+    }
     Section(stringResource(R.string.capture_section_title)) {
         Toggle(stringResource(R.string.setup_toggle_record_screen_title), stringResource(R.string.setup_toggle_record_screen_subtitle), record) {
             record = it; settings.recordCarScreen = it
@@ -2283,6 +2288,18 @@ private fun CarCaptureCard(settings: Settings) {
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.capture_screenshot))
             }
+        }
+        // Where they go: AARE's folder, or one the user picks.
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.capture_folder_title), style = MaterialTheme.typography.bodyLarge)
+                Text(folder?.let { net.prototux.aare.video.CaptureFolder.label(it) } ?: stringResource(R.string.capture_folder_default),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (folder != null) TextButton(onClick = { net.prototux.aare.video.CaptureFolder.choose(ctx, null); folder = null }) {
+                Text(stringResource(R.string.capture_folder_reset))
+            }
+            TextButton(onClick = { pickFolder.launch(folder) }) { Text(stringResource(R.string.capture_folder_choose)) }
         }
     }
 }
