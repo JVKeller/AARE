@@ -18,6 +18,7 @@ import java.util.Locale
  * Fed by [VideoEncoder] on its thread; one file per encoder run. A developer setting, off by default.
  */
 class CarScreenRecorder(context: Context) {
+    private val app = context.applicationContext
     private val file: File = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir,
         "car-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".mp4")
     private var muxer: MediaMuxer? = null
@@ -62,7 +63,12 @@ class CarScreenRecorder(context: Context) {
         muxer = null
         runCatching { m.stop() }
         runCatching { m.release() }
-        if (!failed) DiagLog.add("car screen recording saved: ${file.name} (${file.length() / 1024} KB)")
+        if (failed) return
+        val size = file.length() / 1024
+        // Off the encoder's thread: a long video takes a while to copy.
+        kotlin.concurrent.thread(name = "aare-recording") {
+            DiagLog.add("car screen recording saved: ${CaptureFolder.deliver(app, file, "video/mp4")} ($size KB)")
+        }
     }
 
     private fun fail(why: String) {

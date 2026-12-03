@@ -141,6 +141,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("record_car_screen", false)
         set(v) = prefs.edit { putBoolean("record_car_screen", v) }
 
+    /** The folder car screenshots and recordings go to (a document tree, CaptureFolder); null: AARE's own. */
+    var captureFolder: String?
+        get() = prefs.getString("capture_folder", null)
+        set(v) = prefs.edit { if (v == null) remove("capture_folder") else putString("capture_folder", v) }
+
     /**
      * Apply the fixes AARE ships for specific head units (the built-in vehicles.json rules marked
      * `optIn`: no wireless, video size, mixed navigation voice, EV fuel type, pixel aspect, "Exit to
