@@ -339,6 +339,12 @@
     <string name="dash_layout_button_subtitle">A button above the microphone that switches layouts, for touch screens.</string>
     <string name="dash_layout_density_value">%1$d dpi</string>
     <string name="dash_layout_density_auto">Auto dpi</string>
+    <string name="dash_layout_gap_title">Gap</string>
+    <string name="dash_layout_gap_hint">The space between the cards.</string>
+    <string name="dash_layout_border_title">Border</string>
+    <string name="dash_layout_border_hint">The space between the cards and the edges of the screen.</string>
+    <string name="dash_layout_spacing_value">%1$d dp</string>
+    <string name="dash_layout_spacing_theme">Theme (%1$d dp)</string>
     <string name="dash_layout_corners_title">Card corners</string>
     <string name="dash_layout_corners_theme">Theme corners</string>
     <string name="dash_layout_corners_layout">Layout\'s corners</string>

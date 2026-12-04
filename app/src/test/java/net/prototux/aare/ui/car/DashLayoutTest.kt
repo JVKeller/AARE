@@ -1031,6 +1031,33 @@ class DashLayoutTest {
     }
 
     @Test
+    fun gapAndBorderAreSavedPerLayoutAndMoveTheCards() {
+        val car = HeadUnitKey("Mazda Connect", 1700, 640)
+        val leaf = DashNode.Leaf("map", DashCard.MAP.id)
+        val store = DashLayoutStore()
+            .saveLayout(car, NamedDashLayout("a", "A", leaf, gapDp = 4, marginDp = 20), activate = true)
+            .saveLayout(car, NamedDashLayout("b", "B", leaf), activate = false)
+        val back = DashLayoutStore.fromJson(store.toJson())
+        assertEquals(store, back)
+        assertNull(back.forHeadUnit(car).layouts.first { it.id == "b" }.gapDp)
+        assertNull(back.forHeadUnit(car).layouts.first { it.id == "b" }.marginDp)
+        // Set, unset and clamped.
+        val set = back.setLayoutGap(car, "b", 99).setLayoutMargin(car, "b", -5).forHeadUnit(car).layouts.first { it.id == "b" }
+        assertEquals(DASH_GAP_MAX, set.gapDp)
+        assertEquals(0, set.marginDp)
+        assertNull(back.setLayoutGap(car, "a", null).forHeadUnit(car).layouts.first { it.id == "a" }.gapDp)
+        assertTrue(back.setLayoutGap(car, "a", 4) === back)
+        // Unset: the gutter, nothing moves. A margin of 20 on a 12 dp gutter: 8 dp further in on each side.
+        assertEquals(DashSpacing(12f, 0f), dashSpacing(null, null, 12f))
+        val s = dashSpacing(4, 20, 12f)
+        assertEquals(4f, s.gapDp)
+        assertEquals(984f, s.width(1000f))
+        assertEquals(384f, s.height(400f))
+        // No margin: the cards reach 12 dp further out, to the screen's edge.
+        assertEquals(1024f, dashSpacing(null, 0, 12f).width(1000f))
+    }
+
+    @Test
     fun cornersAreSavedPerLayoutAndPerCardAndOldLayoutsKeepTheThemes() {
         val car = HeadUnitKey("Mazda Connect", 1700, 640)
         val tree = DashNode.Split(SplitAxis.HORIZONTAL, listOf(

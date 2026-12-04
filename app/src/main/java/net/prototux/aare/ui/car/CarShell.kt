@@ -650,7 +650,11 @@ internal fun Dashboard(
             if (next !== state.dashLayouts) actions.saveDashLayouts(next.toJson())
         }
         // The layout editor (opened from the car's settings) lays its controls over the same cards.
-        val editor = if (state.editingLayout && key != null) rememberDashEditor(state, actions, key, w, h, gutter.value, hasContent) else null
+        // Its spacing: the layout's own gap and margin (see dashSpacing), the cards' room inside that margin.
+        val editSpacing = if (state.editingLayout && key != null) state.dashLayouts.forHeadUnit(key).activeLayout
+            .let { dashSpacing(it?.gapDp, it?.marginDp, gutter.value) } else null
+        val editor = if (editSpacing != null && key != null)
+            rememberDashEditor(state, actions, key, editSpacing.width(w), editSpacing.height(h), editSpacing.gapDp, hasContent) else null
         // The layout made for this car in the layout editor, if any and it still fits, every card in
         // its place (one with nothing to show says so: the user put it there); otherwise
         // the automatic one: the screen's shape decides, the user's cards in order (Settings >
@@ -664,6 +668,10 @@ internal fun Dashboard(
             else store.resolveLayout(key, w, h, gutter.value, DISPLAY_MIN_SIZES, state.dashboardCards.map { it.id }, hasContent, known,
                 emptyPolicy = EmptyCardPolicy.PER_CARD, mapBig = state.dashboardMapBig)
         val resolved = editor?.tree ?: saved?.root ?: automatic
+        val spacing = editSpacing ?: saved?.layoutId?.let { id -> store.forHeadUnit(key!!).layouts.firstOrNull { it.id == id } }
+            ?.let { dashSpacing(it.gapDp, it.marginDp, gutter.value) } ?: dashSpacing(null, null, gutter.value)
+        val cw = spacing.width(w)
+        val ch = spacing.height(h)
         // The corners of the layout shown (null: the theme's), which each card can override.
         val layoutCorner = if (editor != null) editor.active?.cornerDp
             else saved?.layoutId?.let { id -> store.forHeadUnit(key!!).layouts.firstOrNull { it.id == id }?.cornerDp }
@@ -672,17 +680,17 @@ internal fun Dashboard(
         // instead. Not in the editor, which shows every card at its size.
         val minimized = if (editor != null) emptySet() else resolved.leaves()
             .filter { it.hideWhenEmpty && it.cardId in MINIMIZING_CARDS && state.call == null }.mapTo(HashSet()) { it.id }
-        val tree = minimizeLeaves(resolved, minimized, w, h, gutter.value)
+        val tree = minimizeLeaves(resolved, minimized, cw, ch, spacing.gapDp)
         // The shelf open: the dashboard is laid out smaller, the screen's shape kept, to make room
         // for it under it or, on a very wide screen, beside it. Laid out, not drawn smaller: the
         // map is the navigation app's own surface, which a drawing transform doesn't move.
         val (shelfSide, shelfSize) = dashShelfSize(w, h)
         val k = if (!previewing) 1f else if (shelfSide) (w - shelfSize - gutter.value) / w else (h - shelfSize - gutter.value) / h
-        val gw = w * k
-        val gh = h * k
-        val ox = if (shelfSide) 0f else (w - gw) / 2
-        val oy = if (shelfSide) (h - gh) / 2 else 0f
-        val geometry = remember(tree, gw, gh, gutter) { layoutGeometry(tree, gw, gh, gutter.value) }
+        val gw = cw * k
+        val gh = ch * k
+        val ox = spacing.inset + if (shelfSide) 0f else (cw - gw) / 2
+        val oy = spacing.inset + if (shelfSide) (ch - gh) / 2 else 0f
+        val geometry = remember(tree, gw, gh, spacing) { layoutGeometry(tree, gw, gh, spacing.gapDp) }
         val primaryMap = tree.leaves().firstOrNull { it.cardId == DashCard.MAP.id }?.id
         Box(Modifier.fillMaxSize().onFocusChanged { editor?.dashFocused = it.hasFocus }) {
             // All the cards side by side under one parent, keyed by card, the same with or without the
@@ -707,7 +715,7 @@ internal fun Dashboard(
                     }
                 }
             }
-            if (editor != null) EditorOverlay(editor, geometry)
+            if (editor != null) EditorOverlay(editor, geometry, spacing.inset)
         }
         if (editor == null && key != null) {
             DashLayoutShelf(state, actions, w, h, automatic)

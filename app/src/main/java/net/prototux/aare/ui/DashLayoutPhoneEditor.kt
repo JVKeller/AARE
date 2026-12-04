@@ -131,6 +131,9 @@ import net.prototux.aare.Settings
 import net.prototux.aare.host.CarRuntime
 import net.prototux.aare.service.ProjectionService
 import net.prototux.aare.ui.car.DEFAULT_GUTTER_DP
+import net.prototux.aare.ui.car.DASH_GAP_MAX
+import net.prototux.aare.ui.car.DASH_GAP_STEP
+import net.prototux.aare.ui.car.dashSpacing
 import net.prototux.aare.ui.car.DEFAULT_MIN_SIZES
 import net.prototux.aare.ui.car.DashCard
 import net.prototux.aare.ui.car.DashGeometry
@@ -719,13 +722,18 @@ internal fun PhoneLayoutEditorContent(
     var editingLayoutId by remember(key, initialLayoutId) { mutableStateOf(initialLayoutId) }
     val activeSaved = editingLayoutId?.let { id -> entry.layouts.firstOrNull { it.id == id } }
     // The car draws a layout with a density of its own at that density: the area it gets, in dp, scales.
-    val (contentW, contentH) = remember(entry.contentWidthDp, entry.contentHeightDp, key, entry.carDensityDpi, activeSaved?.densityDpi) {
+    val (screenW, screenH) = remember(entry.contentWidthDp, entry.contentHeightDp, key, entry.carDensityDpi, activeSaved?.densityDpi) {
         val (w, h) = phoneEditorContentSize(entry)
         contentSizeAt(w, h, entry.carDensityDpi, activeSaved?.densityDpi)
     }
+    // The layout's own gap and margin (see dashSpacing): the cards get the room inside the margin.
+    val spacing = dashSpacing(activeSaved?.gapDp, activeSaved?.marginDp, DEFAULT_GUTTER_DP)
+    val gap = spacing.gapDp
+    val contentW = spacing.width(screenW)
+    val contentH = spacing.height(screenH)
     val tree: DashNode = activeSaved?.root
         ?: remember(contentW, contentH, cardOrder, mapBig) {
-            defaultDashLayout(contentW, contentH, DEFAULT_GUTTER_DP, cardOrder, mapBig = mapBig)
+            defaultDashLayout(contentW, contentH, gap, cardOrder, mapBig = mapBig)
         }
 
     var selectedLeafId by remember(key, initialLayoutId) { mutableStateOf(tree.leaves().firstOrNull()?.id) }
@@ -822,7 +830,7 @@ internal fun PhoneLayoutEditorContent(
                         )
                     }
                     Text(
-                        stringResource(R.string.dash_layout_hu_size, contentW.toInt(), contentH.toInt()),
+                        stringResource(R.string.dash_layout_hu_size, screenW.toInt(), screenH.toInt()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -847,10 +855,12 @@ internal fun PhoneLayoutEditorContent(
             PhoneLayoutCanvas(
                 tree = tree,
                 layoutCornerDp = activeSaved?.cornerDp,
+                gapDp = gap,
+                marginDp = activeSaved?.marginDp?.toFloat() ?: DEFAULT_GUTTER_DP,
                 contentWidthDp = contentW,
                 contentHeightDp = contentH,
                 selectedLeafId = validSelectedId,
-                dropHint = trayDrag?.let { d -> canvasPlace?.let { dropTarget(tree, contentW, contentH, it, d.position) } },
+                dropHint = trayDrag?.let { d -> canvasPlace?.let { dropTarget(tree, contentW, contentH, gap, it, d.position) } },
                 onPlaced = { canvasPlace = it },
                 onTapLeaf = { leafId ->
                     feedbackMessage = null
@@ -867,7 +877,7 @@ internal fun PhoneLayoutEditorContent(
                         deltaDp = deltaCarDp,
                         widthDp = contentW,
                         heightDp = contentH,
-                        gutterDp = DEFAULT_GUTTER_DP,
+                        gutterDp = gap,
                         minSizes = DEFAULT_MIN_SIZES,
                         snap = true,
                     )
@@ -1006,7 +1016,7 @@ internal fun PhoneLayoutEditorContent(
                         onDragEnd = {
                             val d = trayDrag
                             trayDrag = null
-                            val target = d?.let { canvasPlace?.let { place -> dropTargetAt(tree, contentW, contentH, place, d.position, density) } }
+                            val target = d?.let { canvasPlace?.let { place -> dropTargetAt(tree, contentW, contentH, place, d.position, density, gap) } }
                             if (d != null && target != null) pendingDrop = PendingDrop(d.cardId, target.first, target.second)
                         },
                         onDragCancel = { trayDrag = null },
@@ -1046,6 +1056,14 @@ internal fun PhoneLayoutEditorContent(
 
                     LayoutCornerSlider(activeSaved?.cornerDp) { corner ->
                         editLayoutSetting { s, id -> s.setLayoutCorner(key, id, corner) }
+                    }
+
+                    SpacingSlider(R.string.dash_layout_gap_title, R.string.dash_layout_gap_hint, activeSaved?.gapDp) { dp ->
+                        editLayoutSetting { s, id -> s.setLayoutGap(key, id, dp) }
+                    }
+
+                    SpacingSlider(R.string.dash_layout_border_title, R.string.dash_layout_border_hint, activeSaved?.marginDp) { dp ->
+                        editLayoutSetting { s, id -> s.setLayoutMargin(key, id, dp) }
                     }
 
                     val hideRail = activeSaved?.hideRail == true
@@ -1105,7 +1123,7 @@ internal fun PhoneLayoutEditorContent(
     }
 
     pendingDrop?.let { drop ->
-        val geometry = layoutGeometry(tree, contentW, contentH, DEFAULT_GUTTER_DP)
+        val geometry = layoutGeometry(tree, contentW, contentH, gap)
         val rect = geometry.rectOf(drop.targetLeafId)
         val preset = drop.side ?: if (rect == null || rect.width >= rect.height) AddSide.RIGHT else AddSide.BELOW
         val tooSmall = stringResource(R.string.dash_layout_too_small)
@@ -1115,12 +1133,12 @@ internal fun PhoneLayoutEditorContent(
             preset = preset,
             onSide = { side ->
                 pendingDrop = null
-                if (!canAddCard(tree, drop.targetLeafId, drop.cardId, contentW, contentH, DEFAULT_GUTTER_DP, axis = side.axis, minSizes = DEFAULT_MIN_SIZES)) {
+                if (!canAddCard(tree, drop.targetLeafId, drop.cardId, contentW, contentH, gap, axis = side.axis, minSizes = DEFAULT_MIN_SIZES)) {
                     feedbackMessage = tooSmall
                 } else {
                     val beforeIds = tree.leaves().mapTo(HashSet()) { it.id }
                     val next = addCard(tree, drop.targetLeafId, drop.cardId, axis = side.axis, after = side.after,
-                        widthDp = contentW, heightDp = contentH, gutterDp = DEFAULT_GUTTER_DP)
+                        widthDp = contentW, heightDp = contentH, gutterDp = gap)
                     applyTree(next, selectLeaf = next.leaves().firstOrNull { it.id !in beforeIds }?.id)
                 }
             },
@@ -1136,7 +1154,7 @@ internal fun PhoneLayoutEditorContent(
     cardPickerMode?.let { mode ->
         val selId = validSelectedId
         // Where a new card goes, beside the selected one: by default along the selected card's long side.
-        val selRect = selId?.let { layoutGeometry(tree, contentW, contentH, DEFAULT_GUTTER_DP).rectOf(it) }
+        val selRect = selId?.let { layoutGeometry(tree, contentW, contentH, gap).rectOf(it) }
         val defaultSide = if (selRect == null || selRect.width >= selRect.height) AddSide.RIGHT else AddSide.BELOW
         val titleRes = when (mode) {
             CardPickerMode.CHANGE -> R.string.dash_layout_pick_card
@@ -1153,11 +1171,11 @@ internal fun PhoneLayoutEditorContent(
                     CardPickerMode.CHANGE -> if (selId != null) applyTree(changeCard(tree, selId, card.id), selectLeaf = selId)
                     CardPickerMode.ADD -> if (selId != null) {
                         val s = side ?: defaultSide
-                        if (!canAddCard(tree, selId, card.id, contentW, contentH, DEFAULT_GUTTER_DP, axis = s.axis, minSizes = DEFAULT_MIN_SIZES)) {
+                        if (!canAddCard(tree, selId, card.id, contentW, contentH, gap, axis = s.axis, minSizes = DEFAULT_MIN_SIZES)) {
                             feedbackMessage = tooSmallText
                         } else {
                             val beforeIds = tree.leaves().mapTo(HashSet()) { it.id }
-                            val next = addCard(tree, selId, card.id, axis = s.axis, after = s.after, widthDp = contentW, heightDp = contentH, gutterDp = DEFAULT_GUTTER_DP)
+                            val next = addCard(tree, selId, card.id, axis = s.axis, after = s.after, widthDp = contentW, heightDp = contentH, gutterDp = gap)
                             val addedId = next.leaves().firstOrNull { it.id !in beforeIds }?.id ?: selId
                             applyTree(next, selectLeaf = addedId)
                         }
@@ -1166,7 +1184,7 @@ internal fun PhoneLayoutEditorContent(
                         val axis = if (mode == CardPickerMode.ADD_COLUMN) SplitAxis.HORIZONTAL else SplitAxis.VERTICAL
                         val beforeIds = tree.leaves().mapTo(HashSet()) { it.id }
                         val next = addEdgeCard(tree, card.id, axis)
-                        if (!fits(next, contentW, contentH, DEFAULT_GUTTER_DP, DEFAULT_MIN_SIZES)) {
+                        if (!fits(next, contentW, contentH, gap, DEFAULT_MIN_SIZES)) {
                             feedbackMessage = tooSmallText
                         } else {
                             val addedId = next.leaves().firstOrNull { it.id !in beforeIds }?.id ?: selId
@@ -1190,6 +1208,9 @@ private fun PhoneLayoutCanvas(
     tree: DashNode,
     /** The layout's corners ([NamedDashLayout.cornerDp]): each card is drawn with its shape. */
     layoutCornerDp: Int?,
+    /** The layout's gap between cards, and its margin, drawn around the cards inside the frame (car dp). */
+    gapDp: Float,
+    marginDp: Float,
     contentWidthDp: Float,
     contentHeightDp: Float,
     selectedLeafId: String?,
@@ -1217,16 +1238,16 @@ private fun PhoneLayoutCanvas(
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val fit = remember(contentWidthDp, contentHeightDp, maxWidth) {
             // The frame's margin comes off the room the cards get.
-            fitCanvasScale(contentWidthDp, contentHeightDp, maxWidth.value - 2 * CANVAS_MARGIN_DP, maxCanvasHeightDp = 360f)
+            fitCanvasScale(contentWidthDp + 2 * marginDp, contentHeightDp + 2 * marginDp, maxWidth.value - 2 * CANVAS_MARGIN_DP, maxCanvasHeightDp = 360f)
         }
-        val geometry = remember(tree, contentWidthDp, contentHeightDp) {
-            layoutGeometry(tree, contentWidthDp, contentHeightDp, DEFAULT_GUTTER_DP)
+        val geometry = remember(tree, contentWidthDp, contentHeightDp, gapDp) {
+            layoutGeometry(tree, contentWidthDp, contentHeightDp, gapDp)
         }
         // While a divider is dragged the cards resize with it (the tree itself changes on release).
         val shownGeometry = draggingDivider?.let { div ->
             layoutGeometry(
-                moveDivider(tree, div.id, draggingDividerDeltaCarDp, contentWidthDp, contentHeightDp, DEFAULT_GUTTER_DP, DEFAULT_MIN_SIZES, snap = false),
-                contentWidthDp, contentHeightDp, DEFAULT_GUTTER_DP,
+                moveDivider(tree, div.id, draggingDividerDeltaCarDp, contentWidthDp, contentHeightDp, gapDp, DEFAULT_MIN_SIZES, snap = false),
+                contentWidthDp, contentHeightDp, gapDp,
             )
         } ?: geometry
         val scale = fit.scale
@@ -1238,11 +1259,13 @@ private fun PhoneLayoutCanvas(
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
-                .padding(CANVAS_MARGIN_DP.dp),
+                .padding(CANVAS_MARGIN_DP.dp)
+                // The layout's margin, at the preview's scale.
+                .padding((marginDp * fit.scale).dp),
         ) {
         Box(
             Modifier
-                .size(fit.canvasWidthDp.dp, fit.canvasHeightDp.dp)
+                .size((contentWidthDp * fit.scale).dp, (contentHeightDp * fit.scale).dp)
                 .onGloballyPositioned { onPlaced(CanvasPlace(it.positionInRoot(), scale)) },
         ) {
             // 1. Card tiles
@@ -1391,14 +1414,14 @@ private fun PhoneLayoutCanvas(
                 val hitW = if (verticalBar) maxOf(scaledW, minHitDp) else scaledW
                 val hitH = if (verticalBar) scaledH else maxOf(scaledH, minHitDp)
                 val hitLeft = if (verticalBar) {
-                    (scaledLeft + scaledW / 2f - hitW / 2f).coerceIn(0f, (fit.canvasWidthDp - hitW).coerceAtLeast(0f))
+                    (scaledLeft + scaledW / 2f - hitW / 2f).coerceIn(0f, (contentWidthDp * fit.scale - hitW).coerceAtLeast(0f))
                 } else {
                     scaledLeft
                 }
                 val hitTop = if (verticalBar) {
                     scaledTop
                 } else {
-                    (scaledTop + scaledH / 2f - hitH / 2f).coerceIn(0f, (fit.canvasHeightDp - hitH).coerceAtLeast(0f))
+                    (scaledTop + scaledH / 2f - hitH / 2f).coerceIn(0f, (contentHeightDp * fit.scale - hitH).coerceAtLeast(0f))
                 }
 
                 Box(
@@ -1412,7 +1435,7 @@ private fun PhoneLayoutCanvas(
                             detectDragGestures(
                                 onDragStart = {
                                     bounds = dividerBounds(
-                                        tree, div.id, contentWidthDp, contentHeightDp, DEFAULT_GUTTER_DP, DEFAULT_MIN_SIZES,
+                                        tree, div.id, contentWidthDp, contentHeightDp, gapDp, DEFAULT_MIN_SIZES,
                                     )
                                     rawDeltaCarDp = 0f
                                     draggingDivider = div
@@ -1484,16 +1507,16 @@ private data class PendingDrop(val cardId: String, val targetLeafId: String, val
 
 /** The card under [position] (px in the root) and its nearest side, or null off the canvas. */
 @Composable
-private fun dropTarget(tree: DashNode, contentW: Float, contentH: Float, place: CanvasPlace, position: Offset): Pair<String, AddSide>? {
+private fun dropTarget(tree: DashNode, contentW: Float, contentH: Float, gap: Float, place: CanvasPlace, position: Offset): Pair<String, AddSide>? {
     val density = LocalDensity.current.density
-    return dropTargetAt(tree, contentW, contentH, place, position, density)
+    return dropTargetAt(tree, contentW, contentH, place, position, density, gap)
 }
 
-internal fun dropTargetAt(tree: DashNode, contentW: Float, contentH: Float, place: CanvasPlace, position: Offset, density: Float): Pair<String, AddSide>? {
+internal fun dropTargetAt(tree: DashNode, contentW: Float, contentH: Float, place: CanvasPlace, position: Offset, density: Float, gap: Float = DEFAULT_GUTTER_DP): Pair<String, AddSide>? {
     if (place.scale <= 0f) return null
     val x = (position.x - place.origin.x) / density / place.scale
     val y = (position.y - place.origin.y) / density / place.scale
-    val geometry = layoutGeometry(tree, contentW, contentH, DEFAULT_GUTTER_DP)
+    val geometry = layoutGeometry(tree, contentW, contentH, gap)
     val leaf = leafAtPoint(geometry, x, y) ?: return null
     val r = geometry.rectOf(leaf.id) ?: return null
     return leaf.id to nearestSide(r.width, r.height, x - r.left, y - r.top)
@@ -1779,6 +1802,38 @@ private fun LayoutCornerSlider(cornerDp: Int?, onChange: (Int?) -> Unit) {
             steps = steps - 1,
         )
         Text(stringResource(R.string.dash_layout_corners_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * A layout's gap between cards or its outer margin: the theme's at the far left, then 0 to
+ * [DASH_GAP_MAX] dp in steps of [DASH_GAP_STEP]. Saved when the thumb is let go.
+ */
+@Composable
+private fun SpacingSlider(title: Int, hint: Int, dp: Int?, onChange: (Int?) -> Unit) {
+    val steps = DASH_GAP_MAX / DASH_GAP_STEP + 1 // positions after the theme's
+    fun toPos(v: Int?) = if (v == null) 0f else (v / DASH_GAP_STEP + 1).toFloat()
+    fun toDp(pos: Float): Int? = Math.round(pos).let { p -> if (p <= 0) null else (p - 1) * DASH_GAP_STEP }
+    var pos by remember(dp) { mutableFloatStateOf(toPos(dp)) }
+    val shown = toDp(pos)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                shown?.let { stringResource(R.string.dash_layout_spacing_value, it) }
+                    ?: stringResource(R.string.dash_layout_spacing_theme, DEFAULT_GUTTER_DP.toInt()),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = pos,
+            onValueChange = { pos = it },
+            onValueChangeFinished = { val v = toDp(pos); if (v != dp) onChange(v) },
+            valueRange = 0f..steps.toFloat(),
+            steps = steps - 1,
+        )
+        Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
