@@ -64,6 +64,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.core.Animatable
@@ -91,7 +92,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -701,20 +701,20 @@ internal fun Dashboard(
         val geometry = remember(tree, gw, gh, spacing) { layoutGeometry(tree, gw, gh, spacing.gapDp) }
         val primaryMap = tree.leaves().firstOrNull { it.cardId == DashCard.MAP.id }?.id
         val cardsFocus = remember { FocusRequester() }
+        val cardFocus = remember { HashMap<String, FocusRequester>() }
+        var lastFocusedCard by remember { mutableStateOf<String?>(null) }
         var wasPreviewing by remember { mutableStateOf(false) }
         LaunchedEffect(previewing) {
             if (wasPreviewing && !previewing && !state.editingLayout && state.screen == CarScreen.Dashboard && CarFocusVisibility.rotary && CarFocusVisibility.keyInput) {
                 withFrameNanos { }
-                if (!state.editingLayout && state.screen == CarScreen.Dashboard) runCatching { cardsFocus.requestFocus() }
+                if (!state.editingLayout && state.screen == CarScreen.Dashboard) {
+                    val restored = lastFocusedCard?.let { cardFocus[it] }?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true
+                    if (!restored) runCatching { cardsFocus.requestFocus() }
+                }
             }
             wasPreviewing = previewing
         }
-        Box(
-            Modifier.fillMaxSize()
-                .focusRequester(cardsFocus)
-                .let { if (CarFocusVisibility.rotary) it.focusRestorer() else it }
-                .onFocusChanged { editor?.dashFocused = it.hasFocus },
-        ) {
+        Box(Modifier.fillMaxSize().focusRequester(cardsFocus).onFocusChanged { editor?.dashFocused = it.hasFocus }) {
             // All the cards side by side under one parent, keyed by card, the same with or without the
             // editor and from one layout to the next: moving or resizing one, opening the editor or
             // switching layouts doesn't re-create it, so the map card keeps the navigation app's
@@ -722,9 +722,20 @@ internal fun Dashboard(
             val seen = HashMap<String, Int>()
             geometry.leaves.forEachIndexed { i, (leaf, rect) ->
                 val n = seen.merge(leaf.cardId, 1, Int::plus)!!
-                key("${leaf.cardId}#$n") {
+                val cardKey = "${leaf.cardId}#$n"
+                key(cardKey) {
+                    val slotFocus = remember { FocusRequester() }
+                    DisposableEffect(cardKey) {
+                        cardFocus[cardKey] = slotFocus
+                        onDispose { if (cardFocus[cardKey] === slotFocus) cardFocus.remove(cardKey) }
+                    }
                     val placed = DashRect(rect.left + ox, rect.top + oy, rect.width, rect.height)
-                    Box(Modifier.offset(placed.left.dp, placed.top.dp).size(rect.width.dp, rect.height.dp).morphFrom(placed, editor == null).editorDrag(editor, leaf.id)) {
+                    Box(
+                        Modifier.offset(placed.left.dp, placed.top.dp).size(rect.width.dp, rect.height.dp)
+                            .focusRequester(slotFocus)
+                            .onFocusChanged { if (it.hasFocus && !previewing) lastFocusedCard = cardKey }
+                            .morphFrom(placed, editor == null).editorDrag(editor, leaf.id),
+                    ) {
                         val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
                         CompositionLocalProvider(LocalDashEditing provides (editor != null),
                             LocalDashPreviewing provides previewing,
@@ -903,7 +914,7 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                 }
                 .carClickable(shape, highlight = !knob, onClick = onClick)
                 // Nothing to press: with a knob it still takes the focus, for the glow and so a tilt can land on it.
-                .let { if (knob && onClick == null && !controls) it.focusable() else it },
+                .let { if (knob && !previewing && onClick == null && !controls) it.focusable() else it },
         ) { CompositionLocalProvider(LocalCardShape provides null) { content() } }
     }
 }
