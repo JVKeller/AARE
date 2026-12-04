@@ -363,6 +363,11 @@
     <string name="dash_layout_bg_custom">Custom…</string>
     <string name="dash_layout_bg_custom_title">Custom color</string>
     <string name="dash_layout_bg_opacity">Opacity</string>
+    <string name="dash_layout_bg_tint_title">Tint</string>
+    <string name="dash_layout_bg_tint_strength">Tint strength</string>
+    <string name="dash_layout_picture_title">Picture</string>
+    <string name="dash_layout_picture_choose">Choose…</string>
+    <string name="dash_layout_picture_import_failed">Couldn\'t load that picture</string>
     <string name="dash_layout_percent_value">%1$d%%</string>
     <string name="dash_layout_color_hue">Hue</string>
     <string name="dash_layout_color_hue_value">%1$d°</string>

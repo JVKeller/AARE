@@ -9,6 +9,7 @@ import net.prototux.aare.ui.car.NamedDashLayout
 import net.prototux.aare.ui.car.SplitAxis
 import net.prototux.aare.ui.car.layoutGeometry
 import net.prototux.aare.ui.car.opacityOf
+import net.prototux.aare.ui.car.setLeafImage
 import net.prototux.aare.ui.car.withOpacity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -229,5 +230,27 @@ class DashLayoutPhoneEditorTest {
         // Opacity parameter and hue wrap-around (360° == 0°).
         assertEquals(withOpacity(0xFFFF0000.toInt(), 50), hsvToArgb(360f, 1f, 1f, opacityPercent = 50))
         assertEquals(0xFF0000FF.toInt(), hsvToArgb(-120f, 1f, 1f, opacityPercent = 100))
+    }
+
+    @Test
+    fun undoRestoresRemovedCardPictureIdIntoStoreImageIds() {
+        val hu = HeadUnitKey("Mazda Connect", 1700, 640)
+        val picId = "11111111-1111-1111-1111-111111111111"
+        val layoutPicId = "22222222-2222-2222-2222-222222222222"
+        val withPic = setLeafImage(mediaLeaf, mediaLeaf.id, picId)
+        val initial = DashLayoutStore()
+            .saveLayout(hu, NamedDashLayout("l1", "Layout 1", withPic, cardImageId = layoutPicId), activate = true)
+        assertEquals(setOf(picId, layoutPicId), initial.imageIds())
+
+        // Removing the card's picture pushes the old tree on the undo stack and drops picId from live store.
+        val stack = PhoneUndoStack().push(withPic)
+        val removedTree = setLeafImage(withPic, mediaLeaf.id, null)
+        val afterRemove = commitPhoneEdit(initial, hu, "l1", removedTree) { "Layout $it" }.store
+        assertEquals(setOf(layoutPicId), afterRemove.imageIds())
+
+        // Undoing before the editor closes brings picId back into store.imageIds().
+        val (restoredTree, _) = stack.pop()
+        val afterUndo = commitPhoneEdit(afterRemove, hu, "l1", restoredTree!!) { "Layout $it" }.store
+        assertEquals(setOf(picId, layoutPicId), afterUndo.imageIds())
     }
 }
