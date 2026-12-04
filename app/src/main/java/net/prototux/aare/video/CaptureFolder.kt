@@ -18,15 +18,22 @@ object CaptureFolder {
     /** The picked folder, or null for AARE's own. */
     fun chosen(context: Context): Uri? = Settings(context).captureFolder?.let(Uri::parse)
 
-    /** Keeps access to [tree] across restarts and makes it the folder; null goes back to AARE's own. */
-    fun choose(context: Context, tree: Uri?) {
+    /**
+     * Keeps access to [tree] across restarts and makes it the folder; null goes back to AARE's own.
+     * False if the folder's app won't let AARE keep access: the folder in use doesn't change.
+     */
+    fun choose(context: Context, tree: Uri?): Boolean {
         val settings = Settings(context)
         val resolver = context.contentResolver
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        if (tree != null) runCatching { resolver.takePersistableUriPermission(tree, flags) }.onFailure {
+            DiagLog.add("car capture: can't keep access to the chosen folder (${it.javaClass.simpleName}: ${it.message})")
+            return false
+        }
         // Let go of the old folder, so AARE doesn't hold on to folders it no longer uses.
         settings.captureFolder?.let { old -> if (old != tree?.toString()) runCatching { resolver.releasePersistableUriPermission(Uri.parse(old), flags) } }
-        if (tree != null) runCatching { resolver.takePersistableUriPermission(tree, flags) }
         settings.captureFolder = tree?.toString()
+        return true
     }
 
     /** A short name for [tree], such as "Movies/AARE" (the path in its storage). */
@@ -46,7 +53,7 @@ object CaptureFolder {
             val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             val doc = DocumentsContract.createDocument(resolver, parent, mime, file.name) ?: error("the folder refused a new file")
             try {
-                resolver.openOutputStream(doc)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+                (resolver.openOutputStream(doc) ?: error("the folder gave no way to write")).use { out -> file.inputStream().use { it.copyTo(out) } }
             } catch (e: Exception) {
                 runCatching { DocumentsContract.deleteDocument(resolver, doc) }
                 throw e

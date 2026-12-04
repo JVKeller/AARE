@@ -62,7 +62,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Apps
@@ -81,13 +80,14 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -147,6 +147,8 @@ import net.prototux.aare.SessionAapLog
 import net.prototux.aare.Settings
 import net.prototux.aare.SettingsBackup
 import net.prototux.aare.UpdateChecker
+import net.prototux.aare.video.CaptureFolder
+import net.prototux.aare.video.CarScreenshot
 import net.prototux.aare.audio.CaptureMethod
 import net.prototux.aare.audio.CaptureMethods
 import net.prototux.aare.audio.CarMicForApps
@@ -2355,12 +2357,12 @@ private fun CarQuirkRows(car: String, known: KnownHeadUnits) {
 /** Car screen capture, for demos and bug reports: a video while the switch is on, or one picture. */
 @Composable
 private fun CarCaptureCard(settings: Settings) {
-    val live by net.prototux.aare.video.CarScreenshot.live.collectAsState()
+    val live by CarScreenshot.live.collectAsState()
     var record by remember { mutableStateOf(settings.recordCarScreen) }
     val ctx = LocalContext.current
-    var folder by remember { mutableStateOf(net.prototux.aare.video.CaptureFolder.chosen(ctx)) }
+    var folder by remember { mutableStateOf(CaptureFolder.chosen(ctx)) }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree != null) { net.prototux.aare.video.CaptureFolder.choose(ctx, tree); folder = tree }
+        if (tree != null && CaptureFolder.choose(ctx, tree)) folder = tree
     }
     Section(stringResource(R.string.capture_section_title)) {
         Toggle(stringResource(R.string.setup_toggle_record_screen_title), stringResource(R.string.setup_toggle_record_screen_subtitle), record) {
@@ -2370,7 +2372,7 @@ private fun CarCaptureCard(settings: Settings) {
             Text(stringResource(if (live) R.string.capture_screenshot_hint else R.string.capture_screenshot_hint_offline),
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
-            FilledTonalButton(onClick = { net.prototux.aare.video.CarScreenshot.take() }, enabled = live) {
+            FilledTonalButton(onClick = { CarScreenshot.take() }, enabled = live) {
                 Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.capture_screenshot))
@@ -2380,10 +2382,10 @@ private fun CarCaptureCard(settings: Settings) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.capture_folder_title), style = MaterialTheme.typography.bodyLarge)
-                Text(folder?.let { net.prototux.aare.video.CaptureFolder.label(it) } ?: stringResource(R.string.capture_folder_default),
+                Text(folder?.let { CaptureFolder.label(it) } ?: stringResource(R.string.capture_folder_default),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (folder != null) TextButton(onClick = { net.prototux.aare.video.CaptureFolder.choose(ctx, null); folder = null }) {
+            if (folder != null) TextButton(onClick = { CaptureFolder.choose(ctx, null); folder = null }) {
                 Text(stringResource(R.string.capture_folder_reset))
             }
             TextButton(onClick = { pickFolder.launch(folder) }) { Text(stringResource(R.string.capture_folder_choose)) }

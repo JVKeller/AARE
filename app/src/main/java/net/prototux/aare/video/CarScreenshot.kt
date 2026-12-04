@@ -36,24 +36,35 @@ object CarScreenshot {
     @Volatile internal var wanted = false
         private set
 
-    fun take() { if (_live.value) wanted = true }
+    /** A picture being decoded and saved: one at a time, so a second press waits for it to finish. */
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun take() { if (_live.value && !busy.get()) wanted = true }
 
     internal fun setLive(live: Boolean) { _live.value = live; if (!live) wanted = false }
 
     /** On the encoder thread, with a copy of a key frame and the codec config before it. */
     internal fun onKeyFrame(context: Context, mime: String, width: Int, height: Int, config: ByteArray?, frame: ByteArray) {
         wanted = false
+        if (!busy.compareAndSet(false, true)) return
         val app = context.applicationContext
         thread(name = "aare-screenshot") {
             val result = runCatching {
                 val bitmap = decode(mime, width, height, config, frame)
                 val dir = app.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: app.filesDir
                 dir.mkdirs()
-                val file = File(dir, "car-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".png")
-                file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                bitmap.recycle()
+                val file = File(dir, "car-" + SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date()) + ".png")
+                try {
+                    file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the picture couldn't be written" } }
+                } catch (e: Exception) {
+                    file.delete()
+                    throw e
+                } finally {
+                    bitmap.recycle()
+                }
                 CaptureFolder.deliver(app, file, "image/png")
             }
+            busy.set(false)
             result.onSuccess { DiagLog.add("car screenshot saved: $it") }
                 .onFailure { DiagLog.add("car screenshot failed (${it.javaClass.simpleName}: ${it.message})") }
             Handler(Looper.getMainLooper()).post {

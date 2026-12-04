@@ -136,7 +136,7 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("constant_bitrate_video", false)
         set(v) = prefs.edit { putBoolean("constant_bitrate_video", v) }
 
-    /** Save the car screen's video to an MP4 in AARE's folder while connected (CarScreenRecorder), for demos. */
+    /** Save the car screen's video to an MP4 while connected (CarScreenRecorder), in AARE's folder or the one picked (CaptureFolder). */
     var recordCarScreen: Boolean
         get() = prefs.getBoolean("record_car_screen", false)
         set(v) = prefs.edit { putBoolean("record_car_screen", v) }

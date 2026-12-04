@@ -209,6 +209,10 @@ class VideoEncoder(
     /** Pauses or resumes output (no frames while the head unit shows its own UI). */
     fun setSuspended(suspended: Boolean) {
         runCatching { codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_SUSPEND, if (suspended) 1 else 0) }) }
+        // Suspended (the car shows its own screen): no frames come, so no picture can be taken, and a
+        // recording is saved now rather than when the car comes back; with the switch on, a new one starts then.
+        if (codec != null && screenshots != null) CarScreenshot.setLive(!suspended)
+        if (suspended) thread?.let { t -> Handler(t.looper).post { recorder?.stop(); recorder = null } }
         if (!suspended) requestKeyFrame()
     }
 

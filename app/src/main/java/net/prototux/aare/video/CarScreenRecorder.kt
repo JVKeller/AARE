@@ -20,7 +20,7 @@ import java.util.Locale
 class CarScreenRecorder(context: Context) {
     private val app = context.applicationContext
     private val file: File = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir,
-        "car-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".mp4")
+        "car-" + SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date()) + ".mp4")
     private var muxer: MediaMuxer? = null
     private var track = -1
     private var firstUs = -1L
@@ -29,14 +29,20 @@ class CarScreenRecorder(context: Context) {
     /** The encoder's output format, with the codec config: starts the file. */
     private fun begin(format: MediaFormat) {
         if (muxer != null || failed) return
+        var m: MediaMuxer? = null
         runCatching {
             file.parentFile?.mkdirs()
-            val m = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            track = m.addTrack(format)
-            m.start()
+            m = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also {
+                track = it.addTrack(format)
+                it.start()
+            }
             muxer = m
             DiagLog.add("car screen recording: ${file.name}")
-        }.onFailure { fail("couldn't start (${it.message})") }
+        }.onFailure {
+            // An MP4 can't take every codec the car may ask for (VP9 on older phones, for one).
+            m?.let { runCatching { it.release() } }
+            fail("couldn't start with ${format.getString(MediaFormat.KEY_MIME)} (${it.message})")
+        }
     }
 
     /**
@@ -53,7 +59,8 @@ class CarScreenRecorder(context: Context) {
         val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
         if (firstUs < 0) { if (!key) return; firstUs = info.presentationTimeUs }
         val out = MediaCodec.BufferInfo().apply {
-            set(0, info.size, (info.presentationTimeUs - firstUs).coerceAtLeast(0), info.flags)
+            // The muxer reads from the buffer's start plus this offset, not from its position.
+            set(data.position(), info.size, (info.presentationTimeUs - firstUs).coerceAtLeast(0), info.flags)
         }
         runCatching { m.writeSampleData(track, data.duplicate(), out) }.onFailure { fail("stopped (${it.message})") }
     }
@@ -61,8 +68,10 @@ class CarScreenRecorder(context: Context) {
     fun stop() {
         val m = muxer ?: return
         muxer = null
-        runCatching { m.stop() }
+        // Stopping writes the MP4's index: without it the file doesn't play, so it isn't kept.
+        val finished = runCatching { m.stop() }
         runCatching { m.release() }
+        if (finished.isFailure) fail("couldn't be finished (${finished.exceptionOrNull()?.message})")
         if (failed) return
         val size = file.length() / 1024
         // Off the encoder's thread: a long video takes a while to copy.
@@ -75,5 +84,6 @@ class CarScreenRecorder(context: Context) {
         failed = true
         DiagLog.add("car screen recording $why")
         muxer?.let { m -> muxer = null; runCatching { m.release() } }
+        file.delete() // empty or unfinished: it wouldn't play
     }
 }
