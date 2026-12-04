@@ -122,6 +122,9 @@ interface MediaHub {
     val fullScreen: Boolean get() = false
     fun exitFullScreen() {}
 
+    /** Opens the full-screen view, where it's allowed now ([driving] counts); false where it isn't. */
+    fun enterFullScreen(driving: Boolean): Boolean = false
+
     /** The whole-screen view while [fullScreen]; any tap leaves it. The host routes Back and the knob to [exitFullScreen]. */
     @Composable
     fun FullScreen(driving: Boolean, modifier: Modifier) {}

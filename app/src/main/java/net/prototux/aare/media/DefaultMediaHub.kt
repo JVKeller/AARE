@@ -170,6 +170,12 @@ class DefaultMediaHub(context: Context, scope: CoroutineScope) : MediaHub {
     internal var visualFullScreen by mutableStateOf(false)
     override val fullScreen: Boolean get() = visualFullScreen
     override fun exitFullScreen() { visualFullScreen = false }
+    // As the now playing button: only with the full-screen visualizer on, and parked (or passenger mode).
+    override fun enterFullScreen(driving: Boolean): Boolean {
+        if (!settings.visualizerFullScreen || driving) return false
+        visualFullScreen = true
+        return true
+    }
 
     @Composable
     override fun CardVisual(modifier: Modifier) = MediaCardVisual(this, modifier)
