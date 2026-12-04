@@ -7,6 +7,9 @@ import android.provider.DocumentsContract
 import net.prototux.aare.DiagLog
 import net.prototux.aare.Settings
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Where car screenshots and recordings end up: AARE's own folder (no permission needed), or a
@@ -37,10 +40,8 @@ object CaptureFolder {
     }
 
     /** A short name for [tree], such as "Movies/AARE" (the path in its storage). */
-    fun label(tree: Uri): String {
-        val id = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return tree.toString()
-        return id.substringAfter(':').ifEmpty { id.substringBefore(':') }
-    }
+    fun label(tree: Uri): String =
+        runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull()?.let(::treeLabel) ?: tree.toString()
 
     /**
      * Moves [file] to the picked folder, if there is one; call off the main thread. Returns where
@@ -66,3 +67,11 @@ object CaptureFolder {
         }
     }
 }
+
+/** A folder's tree document id ("primary:Movies/AARE") as a short name: the path, or the storage for its root. */
+internal fun treeLabel(treeDocumentId: String): String =
+    treeDocumentId.substringAfter(':').ifEmpty { treeDocumentId.substringBefore(':') }
+
+/** A capture's file name, "car-<date>-<time with ms>.<ext>": two in the same second don't collide. */
+internal fun captureFileName(ext: String, at: Date = Date()): String =
+    "car-" + SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(at) + ".$ext"

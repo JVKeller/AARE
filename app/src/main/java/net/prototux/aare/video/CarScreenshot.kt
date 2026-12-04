@@ -17,9 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import net.prototux.aare.DiagLog
 import net.prototux.aare.R
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -53,7 +50,7 @@ object CarScreenshot {
                 val bitmap = decode(mime, width, height, config, frame)
                 val dir = app.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: app.filesDir
                 dir.mkdirs()
-                val file = File(dir, "car-" + SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date()) + ".png")
+                val file = File(dir, captureFileName("png"))
                 try {
                     file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the picture couldn't be written" } }
                 } catch (e: Exception) {
@@ -127,16 +124,24 @@ object CarScreenshot {
             val vr = ((row + crop.top) / 2) * vP.rowStride
             for (col in 0 until w) {
                 val x = col + crop.left
-                val yy = (y.get(yr + x * yP.pixelStride).toInt() and 0xff) - 16
-                val uu = (u.get(cr + (x / 2) * uP.pixelStride).toInt() and 0xff) - 128
-                val vv = (v.get(vr + (x / 2) * vP.pixelStride).toInt() and 0xff) - 128
-                val c = 1192 * yy.coerceAtLeast(0)
-                val r = ((c + 1634 * vv) shr 10).coerceIn(0, 255)
-                val g = ((c - 833 * vv - 400 * uu) shr 10).coerceIn(0, 255)
-                val b = ((c + 2066 * uu) shr 10).coerceIn(0, 255)
-                px[row * w + col] = (0xff shl 24) or (r shl 16) or (g shl 8) or b
+                px[row * w + col] = yuvToArgb(
+                    y.get(yr + x * yP.pixelStride).toInt() and 0xff,
+                    u.get(cr + (x / 2) * uP.pixelStride).toInt() and 0xff,
+                    v.get(vr + (x / 2) * vP.pixelStride).toInt() and 0xff,
+                )
             }
         }
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
+}
+
+/** One pixel, BT.601 limited range: [y], [u], [v] as stored (0..255), to an opaque ARGB colour. */
+internal fun yuvToArgb(y: Int, u: Int, v: Int): Int {
+    val c = 1192 * (y - 16).coerceAtLeast(0)
+    val uu = u - 128
+    val vv = v - 128
+    val r = ((c + 1634 * vv) shr 10).coerceIn(0, 255)
+    val g = ((c - 833 * vv - 400 * uu) shr 10).coerceIn(0, 255)
+    val b = ((c + 2066 * uu) shr 10).coerceIn(0, 255)
+    return (0xff shl 24) or (r shl 16) or (g shl 8) or b
 }

@@ -8,9 +8,6 @@ import android.os.Environment
 import net.prototux.aare.DiagLog
 import java.io.File
 import java.nio.ByteBuffer
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Saves the car screen's video, exactly as it's sent to the car, to an MP4 in AARE's own folder
@@ -20,7 +17,7 @@ import java.util.Locale
 class CarScreenRecorder(context: Context) {
     private val app = context.applicationContext
     private val file: File = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir,
-        "car-" + SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date()) + ".mp4")
+        captureFileName("mp4"))
     private var muxer: MediaMuxer? = null
     private var track = -1
     private var firstUs = -1L
