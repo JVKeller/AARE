@@ -1,5 +1,6 @@
 package net.prototux.aare.ui
 
+import net.prototux.aare.ui.car.CARD_SWATCHES
 import net.prototux.aare.ui.car.DashLayoutStore
 import net.prototux.aare.ui.car.DashNode
 import net.prototux.aare.ui.car.HeadUnitKey
@@ -7,6 +8,8 @@ import net.prototux.aare.ui.car.HeadUnitLayouts
 import net.prototux.aare.ui.car.NamedDashLayout
 import net.prototux.aare.ui.car.SplitAxis
 import net.prototux.aare.ui.car.layoutGeometry
+import net.prototux.aare.ui.car.opacityOf
+import net.prototux.aare.ui.car.withOpacity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -178,5 +181,53 @@ class DashLayoutPhoneEditorTest {
         assertEquals("Music first copy", copyLayoutName("Music first", listOf("Music first"), fmt))
         assertEquals("Music first copy 2", copyLayoutName("Music first", listOf("Music first", "Music first copy"), fmt))
         assertEquals("Music first copy 3", copyLayoutName("Music first", listOf("Music first copy", "Music first copy 2"), fmt))
+    }
+
+    @Test
+    fun pickSwatchColorPreservesNonZeroOpacityAndDefaultsToOpaque() {
+        val blue = 0xFF1F3A5F.toInt()
+        val green = 0xFF2E7D32.toInt()
+        // Starting from null (Theme / Layout's): opaque.
+        assertEquals(blue, pickSwatchColor(null, blue))
+        // Switching swatch keeps existing opacity.
+        val halfBlue = withOpacity(blue, 60)
+        val halfGreen = pickSwatchColor(halfBlue, green)
+        assertEquals(green and 0x00FFFFFF, halfGreen and 0x00FFFFFF)
+        assertEquals(60, opacityOf(halfGreen))
+        // Switching from 0 % invisible recovers to 100 % opaque.
+        assertEquals(green, pickSwatchColor(withOpacity(blue, 0), green))
+    }
+
+    @Test
+    fun isCustomCardColorMatchesPresetRgbIgnoringAlpha() {
+        assertFalse(isCustomCardColor(null))
+        assertFalse(isCustomCardColor(CARD_SWATCHES.first()))
+        assertFalse(isCustomCardColor(withOpacity(CARD_SWATCHES[3], 45)))
+        assertTrue(isCustomCardColor(0xFF123456.toInt()))
+        assertTrue(isCustomCardColor(withOpacity(0xFF123456.toInt(), 75)))
+    }
+
+    @Test
+    fun hsvRoundTripPreservesPrimariesGreysCustomColorsAndOpacity() {
+        val samples = listOf(
+            0xFFFF0000.toInt(), // red
+            0xFF00FF00.toInt(), // green
+            0xFF0000FF.toInt(), // blue
+            0xFFFFFF00.toInt(), // yellow
+            0xFF00FFFF.toInt(), // cyan
+            0xFFFF00FF.toInt(), // magenta
+            0xFF000000.toInt(), // black
+            0xFFFFFFFF.toInt(), // white
+            0xFF808080.toInt(), // mid grey
+            0xFF1F3A5F.toInt(), // slate blue
+            0xFFE65100.toInt(), // orange
+        )
+        for (argb in samples) {
+            val hsv = argbToHsv(argb)
+            assertEquals(argb, hsvToArgb(hsv.hue, hsv.saturation, hsv.value, opacityPercent = 100))
+        }
+        // Opacity parameter and hue wrap-around (360° == 0°).
+        assertEquals(withOpacity(0xFFFF0000.toInt(), 50), hsvToArgb(360f, 1f, 1f, opacityPercent = 50))
+        assertEquals(0xFF0000FF.toInt(), hsvToArgb(-120f, 1f, 1f, opacityPercent = 100))
     }
 }
