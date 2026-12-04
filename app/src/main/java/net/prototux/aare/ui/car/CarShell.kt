@@ -740,12 +740,16 @@ internal fun Dashboard(
  * a pixel between them, or overlap by one.
  */
 private fun Modifier.snapTo(rect: DashRect): Modifier = layout { measurable, _ ->
-    val l = (rect.left * density).roundToInt()
-    val t = (rect.top * density).roundToInt()
-    val w = ((rect.left + rect.width) * density).roundToInt() - l
-    val h = ((rect.top + rect.height) * density).roundToInt() - t
+    val (l, w) = snapSpan(rect.left, rect.width, density)
+    val (t, h) = snapSpan(rect.top, rect.height, density)
     val placeable = measurable.measure(Constraints.fixed(w.coerceAtLeast(0), h.coerceAtLeast(0)))
-    layout(placeable.width, placeable.height) { placeable.place(l, t) }
+    layout(placeable.width, placeable.height) { placeable.placeRelative(l, t) } // mirrored in right-to-left, as offset was
+}
+
+/** A span of [lengthDp] from [startDp], in whole pixels: (start, length), each edge rounded once. */
+internal fun snapSpan(startDp: Float, lengthDp: Float, density: Float): Pair<Int, Int> {
+    val start = (startDp * density).roundToInt()
+    return start to ((startDp + lengthDp) * density).roundToInt() - start
 }
 
 /** A card's move into a new layout: it's laid out at once at [rect], and drawn sliding and scaling there from its old place. */

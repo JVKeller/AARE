@@ -186,10 +186,10 @@ private fun knobStep(e: KeyEvent): Int? = when (e.key) {
 
 private fun isKnobPress(e: KeyEvent) = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
 
-/** How much room the shelf takes: below the dashboard, or beside it (first) on a very wide screen. */
 /** The room left between the shelf tab and the screen's corners, along the edge it's docked to. */
 private val SHELF_TAB_INSET = 28.dp
 
+/** How much room the shelf takes: below the dashboard, or beside it (first) on a very wide screen. */
 internal fun dashShelfSize(widthDp: Float, heightDp: Float): Pair<Boolean, Float> {
     val side = widthDp > heightDp * 2.1f
     return side to if (side) (widthDp * 0.2f).coerceIn(200f, 320f) else (heightDp * 0.27f).coerceIn(130f, 210f)
