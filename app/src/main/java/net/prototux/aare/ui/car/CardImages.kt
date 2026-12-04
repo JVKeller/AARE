@@ -7,7 +7,10 @@ import android.net.Uri
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -86,9 +89,11 @@ internal object CardImages {
 @Composable
 internal fun rememberCardImage(id: String?): ImageBitmap? {
     val context = LocalContext.current
-    // Already in memory: drawn from the first frame, no flash of the plain card.
-    val image by produceState(id?.let(CardImages::peek), id) {
-        if (value == null) value = id?.let { withContext(Dispatchers.IO) { CardImages.load(context.applicationContext, it) } }
+    // Keyed on the id, so another picture (or none) replaces the last one; already in memory, it's
+    // drawn from the first frame, with no flash of the plain card.
+    var image by remember(id) { mutableStateOf(id?.let(CardImages::peek)) }
+    LaunchedEffect(id) {
+        if (id != null && image == null) image = withContext(Dispatchers.IO) { CardImages.load(context.applicationContext, id) }
     }
     return image
 }
