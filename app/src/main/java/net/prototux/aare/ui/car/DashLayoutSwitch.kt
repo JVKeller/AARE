@@ -186,6 +186,9 @@ private fun knobStep(e: KeyEvent): Int? = when (e.key) {
 
 private fun isKnobPress(e: KeyEvent) = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
 
+/** The room left between the shelf tab and the screen's corners, along the edge it's docked to. */
+private val SHELF_TAB_INSET = 28.dp
+
 /** How much room the shelf takes: below the dashboard, or beside it (first) on a very wide screen. */
 internal fun dashShelfSize(widthDp: Float, heightDp: Float): Pair<Boolean, Float> {
     val side = widthDp > heightDp * 2.1f
@@ -240,7 +243,8 @@ private fun ShelfContent(state: CarUiState, actions: CarActions, widthDp: Float,
     }
     val list = rememberLazyListState()
     LaunchedEffect(cursor) { list.animateScrollToItem((cursor - 1).coerceAtLeast(0)) }
-    val shape = RoundedCornerShape(20.dp)
+    // A tab pulled out of the screen's edge: square where it meets the edge, rounded on the inside.
+    val shape = if (side) RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp) else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     val padding = 12.dp
     val nameRoom = 26.dp
     val thumbW = if (side) size - padding * 2 - 8.dp else (size - padding * 2 - nameRoom - 8.dp) * (widthDp / heightDp)
@@ -275,12 +279,12 @@ private fun ShelfContent(state: CarUiState, actions: CarActions, widthDp: Float,
     }
     val surface = Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
     if (side) {
-        LazyColumn(surface.width(size).fillMaxHeight(), state = list, contentPadding = PaddingValues(padding),
+        LazyColumn(Modifier.padding(vertical = SHELF_TAB_INSET).then(surface).width(size).fillMaxHeight(), state = list, contentPadding = PaddingValues(padding),
             verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             itemsIndexed(choices) { i, c -> tile(i, c) }
         }
     } else {
-        LazyRow(surface.fillMaxWidth().height(size), state = list, contentPadding = PaddingValues(padding),
+        LazyRow(Modifier.padding(horizontal = SHELF_TAB_INSET).then(surface).fillMaxWidth().height(size), state = list, contentPadding = PaddingValues(padding),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             itemsIndexed(choices) { i, c -> tile(i, c) }
         }
