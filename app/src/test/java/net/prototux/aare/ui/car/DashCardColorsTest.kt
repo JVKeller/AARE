@@ -95,4 +95,23 @@ class DashCardColorsTest {
         assertEquals(Color.Black.copy(alpha = 0.3f), glass.surfaceContainer)
         assertEquals(dark.onSurface, glass.onSurface)
     }
+
+    @Test
+    fun picturesAreSavedPerLayoutAndPerCardAndOnlyByOwnIds() {
+        val id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+        val other = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        val store = DashLayoutStore()
+            .saveLayout(car, NamedDashLayout("a", "A", setLeafImage(tree, "clock", id)), activate = true)
+            .setLayoutCardImage(car, "a", other)
+        val back = DashLayoutStore.fromJson(store.toJson())
+        assertEquals(store, back)
+        assertEquals(setOf(id, other), back.imageIds())
+        assertEquals(id, resolveCardImage(id, other))
+        assertEquals(other, resolveCardImage(null, other))
+        // A name that isn't one of ours (a path, say) is dropped when read back.
+        val tampered = store.toJson().replace(id, "../../shared_prefs/x")
+        assertNull(DashLayoutStore.fromJson(tampered).forHeadUnit(car).layouts.single().root.findLeaf("clock")!!.imageId)
+        assertTrue(validCardImageId(id))
+        assertFalse(validCardImageId("../x"))
+    }
 }

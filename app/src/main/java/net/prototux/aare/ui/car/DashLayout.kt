@@ -54,6 +54,8 @@ internal sealed interface DashNode {
         val colorArgb: Int? = null,
         /** The album art, faded, behind the card (the visualizer's option). */
         val showArt: Boolean = false,
+        /** A picture of the user's behind the card ([CardImages] id); null: its layout's, if any. */
+        val imageId: String? = null,
     ) : DashNode {
         init {
             require(id.isNotBlank()) { "Leaf id must not be blank" }
@@ -741,6 +743,17 @@ internal fun setLeafShowArt(root: DashNode, leafId: String, show: Boolean): Dash
     if (current.showArt == show) return root
     fun rewrite(node: DashNode): DashNode = when (node) {
         is DashNode.Leaf -> if (node.id == leafId) node.copy(showArt = show) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
+}
+
+/** Sets [leafId]'s own picture ([CardImages] id); null: its layout's. */
+internal fun setLeafImage(root: DashNode, leafId: String, imageId: String?): DashNode {
+    val current = root.findLeaf(leafId) ?: return root
+    if (current.imageId == imageId) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(imageId = imageId) else node
         is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
     }
     return rewrite(root)
