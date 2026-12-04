@@ -494,7 +494,7 @@ internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifie
     // Follow a song change (not just tracks appended at the end), keeping knob focus on the newly
     // playing row when focus was in this card.
     LaunchedEffect(current, currentTrack?.id, currentTrack?.title, currentTrack?.subtitle) {
-        val keepFocus = shouldFocusCurrentQueueRow(CarFocusVisibility.keyInput, editing, cardHasFocus, restoreFocusAtMove, CarFocusVisibility.knobMoves)
+        val keepFocus = shouldFocusCurrentQueueRow(CarFocusVisibility.rotary, CarFocusVisibility.keyInput, editing, cardHasFocus, restoreFocusAtMove, CarFocusVisibility.knobMoves)
         restoreFocusAtMove = -1
         list.scrollToItem(current)
         if (keepFocus) {
@@ -522,7 +522,7 @@ internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifie
                         // clicking the already-playing track is simply a no-op.
                         .carClickable(shape, enabled = !editing) {
                             if (!track.current) {
-                                if (CarFocusVisibility.keyInput) restoreFocusAtMove = CarFocusVisibility.knobMoves
+                                if (CarFocusVisibility.rotary && CarFocusVisibility.keyInput) restoreFocusAtMove = CarFocusVisibility.knobMoves
                                 actions.mediaSkipTo(track)
                             }
                         }
@@ -572,12 +572,13 @@ internal fun queueRowKeys(queue: List<QueueTrack>): List<String> {
  * picked here without the driver moving the knob elsewhere since.
  */
 internal fun shouldFocusCurrentQueueRow(
+    rotary: Boolean,
     keyInput: Boolean,
     editing: Boolean,
     cardHasFocus: Boolean,
     restoreFocusAtMove: Int,
     knobMoves: Int,
-): Boolean = keyInput && !editing && (cardHasFocus || (restoreFocusAtMove >= 0 && restoreFocusAtMove == knobMoves))
+): Boolean = keyInput && !editing && (cardHasFocus || (rotary && restoreFocusAtMove >= 0 && restoreFocusAtMove == knobMoves))
 
 /**
  * Thickens a one-color glyph (a turn arrow) by drawing it again around a small circle of [radius]:

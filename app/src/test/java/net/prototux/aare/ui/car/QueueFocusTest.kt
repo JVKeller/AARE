@@ -42,16 +42,18 @@ class QueueFocusTest {
     @Test
     fun focusFollowsCurrentRowOnlyWhenInCardOrPendingPickMatchesKnobMove() {
         // Touch mode: never grabs focus.
-        assertFalse(shouldFocusCurrentQueueRow(keyInput = false, editing = false, cardHasFocus = true, restoreFocusAtMove = 5, knobMoves = 5))
+        assertFalse(shouldFocusCurrentQueueRow(rotary = true, keyInput = false, editing = false, cardHasFocus = true, restoreFocusAtMove = 5, knobMoves = 5))
         // Layout editor: never grabs focus.
-        assertFalse(shouldFocusCurrentQueueRow(keyInput = true, editing = true, cardHasFocus = true, restoreFocusAtMove = 5, knobMoves = 5))
+        assertFalse(shouldFocusCurrentQueueRow(rotary = true, keyInput = true, editing = true, cardHasFocus = true, restoreFocusAtMove = 5, knobMoves = 5))
+        // D-pad-only car (no rotary knob): knobMoves never increments, so never steal focus back from another card.
+        assertFalse(shouldFocusCurrentQueueRow(rotary = false, keyInput = true, editing = false, cardHasFocus = false, restoreFocusAtMove = 0, knobMoves = 0))
         // Focus is on another card and no pick is pending: don't steal focus when song changes.
-        assertFalse(shouldFocusCurrentQueueRow(keyInput = true, editing = false, cardHasFocus = false, restoreFocusAtMove = -1, knobMoves = 5))
+        assertFalse(shouldFocusCurrentQueueRow(rotary = true, keyInput = true, editing = false, cardHasFocus = false, restoreFocusAtMove = -1, knobMoves = 5))
         // Track was picked, then driver tilted/turned away before player updated: don't steal focus back.
-        assertFalse(shouldFocusCurrentQueueRow(keyInput = true, editing = false, cardHasFocus = false, restoreFocusAtMove = 5, knobMoves = 6))
+        assertFalse(shouldFocusCurrentQueueRow(rotary = true, keyInput = true, editing = false, cardHasFocus = false, restoreFocusAtMove = 5, knobMoves = 6))
         // Focus is still inside QueueCard when song changes: keep focus on newly playing row.
-        assertTrue(shouldFocusCurrentQueueRow(keyInput = true, editing = false, cardHasFocus = true, restoreFocusAtMove = -1, knobMoves = 5))
+        assertTrue(shouldFocusCurrentQueueRow(rotary = true, keyInput = true, editing = false, cardHasFocus = true, restoreFocusAtMove = -1, knobMoves = 5))
         // Focus was transiently dropped when player re-keyed/disposed the pressed row, knob didn't move: restore focus.
-        assertTrue(shouldFocusCurrentQueueRow(keyInput = true, editing = false, cardHasFocus = false, restoreFocusAtMove = 5, knobMoves = 5))
+        assertTrue(shouldFocusCurrentQueueRow(rotary = true, keyInput = true, editing = false, cardHasFocus = false, restoreFocusAtMove = 5, knobMoves = 5))
     }
 }
