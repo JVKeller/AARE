@@ -1,5 +1,7 @@
 package net.prototux.aare.ui.car
 
+import net.prototux.aare.audio.Mix
+
 import kotlin.math.abs
 
 /** Direction along which a [DashNode.Split] arranges its children. */
@@ -56,6 +58,8 @@ internal sealed interface DashNode {
         val showArt: Boolean = false,
         /** A picture of the user's behind the card ([CardImages] id); null: its layout's, if any. */
         val imageId: String? = null,
+        /** Which channel the visualizer card shows: both mixed (mono), or one, for a pair side by side. */
+        val channel: Mix = Mix.MONO,
     ) : DashNode {
         init {
             require(id.isNotBlank()) { "Leaf id must not be blank" }
@@ -755,6 +759,17 @@ internal fun setLeafImage(root: DashNode, leafId: String, imageId: String?): Das
     if (current.imageId == imageId) return root
     fun rewrite(node: DashNode): DashNode = when (node) {
         is DashNode.Leaf -> if (node.id == leafId) node.copy(imageId = imageId) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
+}
+
+/** Sets the channel [leafId]'s visualizer shows (see [DashNode.Leaf.channel]). */
+internal fun setLeafChannel(root: DashNode, leafId: String, channel: Mix): DashNode {
+    val current = root.findLeaf(leafId) ?: return root
+    if (current.channel == channel) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(channel = channel) else node
         is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
     }
     return rewrite(root)

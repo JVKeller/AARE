@@ -729,6 +729,7 @@ internal fun Dashboard(
                             // A picture is shaded by the card's colour, or enough for its text to read.
                             LocalCardColor provides (color ?: if (image != null) CARD_IMAGE_SHADE else null),
                             LocalCardImage provides image,
+                            LocalCardChannel provides leaf.channel,
                             LocalCardArt provides (leaf.showArt && cardTakesArt(leaf.cardId)),
                             LocalCardInset provides cardInsets(corner, rect.width, rect.height)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.

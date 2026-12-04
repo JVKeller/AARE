@@ -17,6 +17,9 @@ internal val LocalCardColor = staticCompositionLocalOf<Color?> { null }
 /** Whether this card shows the playing track's art behind it ([DashNode.Leaf.showArt]). */
 internal val LocalCardArt = staticCompositionLocalOf { false }
 
+/** The channel the visualizer card being drawn shows ([DashNode.Leaf.channel]). */
+internal val LocalCardChannel = staticCompositionLocalOf { net.prototux.aare.audio.Mix.MONO }
+
 /** Cards that offer the art behind them: the visualizer, whose bars read well over it. */
 internal fun cardTakesArt(cardId: String): Boolean = cardId == DashCard.VISUALIZER.id
 

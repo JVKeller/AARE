@@ -117,4 +117,18 @@ class DashCardColorsTest {
         assertSame(tree, setLeafImage(tree, "clock", "../x"))
         assertSame(store, store.setLayoutCardImage(car, "a", "../x"))
     }
+
+    @Test
+    fun aVisualizerCardKeepsItsChannel() {
+        val pair = setLeafChannel(setLeafChannel(
+            DashNode.Split(SplitAxis.HORIZONTAL, listOf(DashNode.Leaf("l", DashCard.VISUALIZER.id), DashNode.Leaf("r", DashCard.VISUALIZER.id)), listOf(1f, 1f)),
+            "l", net.prototux.aare.audio.Mix.LEFT), "r", net.prototux.aare.audio.Mix.RIGHT)
+        val store = DashLayoutStore().saveLayout(car, NamedDashLayout("a", "A", pair), activate = true)
+        val root = DashLayoutStore.fromJson(store.toJson()).forHeadUnit(car).layouts.single().root
+        assertEquals(net.prototux.aare.audio.Mix.LEFT, root.findLeaf("l")!!.channel)
+        assertEquals(net.prototux.aare.audio.Mix.RIGHT, root.findLeaf("r")!!.channel)
+        // Mono is the default and isn't written.
+        assertFalse(DashLayoutStore().saveLayout(car, NamedDashLayout("b", "B", tree), activate = true).toJson().contains("\"ch\""))
+        assertSame(pair, setLeafChannel(pair, "l", net.prototux.aare.audio.Mix.LEFT))
+    }
 }

@@ -1,5 +1,6 @@
 package net.prototux.aare.ui.car
 
+import net.prototux.aare.audio.Mix
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.round
@@ -444,6 +445,7 @@ internal data class DashLayoutStore(
                 .apply { node.colorArgb?.let { put("bg", encodeColor(it)) } }
                 .apply { if (node.showArt) put("art", 1) }
                 .apply { node.imageId?.let { put("img", it) } }
+                .apply { when (node.channel) { Mix.LEFT -> put("ch", "l"); Mix.RIGHT -> put("ch", "r"); Mix.MONO -> Unit } }
             is DashNode.Split -> {
                 val weights = JSONArray()
                 for (w in node.weights) {
@@ -476,7 +478,8 @@ internal data class DashLayoutStore(
                         else -> null
                     }
                     DashNode.Leaf(id = id, cardId = cardId, hideWhenEmpty = hide, cornerDp = corner, colorArgb = decodeColor(obj.opt("bg")),
-                        showArt = obj.optInt("art", 0) != 0, imageId = obj.optNonBlankString("img")?.takeIf(::validCardImageId))
+                        showArt = obj.optInt("art", 0) != 0, imageId = obj.optNonBlankString("img")?.takeIf(::validCardImageId),
+                        channel = when (obj.optString("ch")) { "l" -> Mix.LEFT; "r" -> Mix.RIGHT; else -> Mix.MONO })
                 }
                 "h", "v" -> {
                     val axis = if (obj.optString("t") == "h") SplitAxis.HORIZONTAL else SplitAxis.VERTICAL

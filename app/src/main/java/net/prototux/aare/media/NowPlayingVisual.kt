@@ -121,7 +121,11 @@ internal fun bandsFor(width: Dp): Int = (width / 18.dp).toInt().coerceIn(16, 32)
  * the bars fall to the floor and then nothing runs: no frames, no redraws.
  */
 @Composable
-internal fun rememberSpectrumFrames(bandCount: Int, stereo: Boolean, running: Boolean, delayMs: () -> Int, verboseLog: Boolean, fallDbPerSec: Float = 45f): SpectrumFrames {
+internal fun rememberSpectrumFrames(
+    bandCount: Int, stereo: Boolean, running: Boolean, delayMs: () -> Int, verboseLog: Boolean, fallDbPerSec: Float = 45f,
+    /** Not stereo: what the one channel shows, both mixed or one side. */
+    single: Mix = Mix.MONO,
+): SpectrumFrames {
     val channels = if (stereo) 2 else 1
     val frames = remember(bandCount, channels) { SpectrumFrames(bandCount, channels) }
     val delayNow by rememberUpdatedState(delayMs)
@@ -129,7 +133,7 @@ internal fun rememberSpectrumFrames(bandCount: Int, stereo: Boolean, running: Bo
     // locked), at most 60 times a second: the car's video is 30 or 60 fps.
     val view = LocalView.current
     val frameNs = remember(view) { (1_000_000_000f / minOf(view.display?.refreshRate ?: 60f, 60f).coerceAtLeast(1f)).toLong() }
-    LaunchedEffect(frames, running, fallDbPerSec) {
+    LaunchedEffect(frames, running, fallDbPerSec, single) {
         val balls = Array(channels) { SpectrumBallistics(bandCount, decayDbPerSec = fallDbPerSec) }
         // Pick up where the frames are, so a pause doesn't snap the bars down.
         for (c in 0 until channels) { frames.bars[c].copyInto(balls[c].bars); frames.caps[c].copyInto(balls[c].caps) }
@@ -150,7 +154,7 @@ internal fun rememberSpectrumFrames(bandCount: Int, stereo: Boolean, running: Bo
                 val ring = if (running) PcmTap.ring else null
                 var any = false
                 for (c in 0 until channels) {
-                    val mix = when { !stereo -> Mix.MONO; c == 0 -> Mix.LEFT; else -> Mix.RIGHT }
+                    val mix = when { !stereo -> single; c == 0 -> Mix.LEFT; else -> Mix.RIGHT }
                     if (ring != null && ring.read(now, delayNow(), mix, pcm)) {
                         val a = analyzer?.takeIf { it.sampleRate == ring.sampleRate } ?: SpectrumAnalyzer(ring.sampleRate, bandCount).also { analyzer = it }
                         a.analyze(pcm, levels)

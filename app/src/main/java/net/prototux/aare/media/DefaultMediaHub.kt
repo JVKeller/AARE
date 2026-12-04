@@ -172,7 +172,7 @@ class DefaultMediaHub(context: Context, scope: CoroutineScope) : MediaHub {
     }
 
     @Composable
-    override fun DashVisual(modifier: Modifier) = MediaCardVisual(this, modifier, ownCard = true)
+    override fun DashVisual(modifier: Modifier, channel: net.prototux.aare.audio.Mix) = MediaCardVisual(this, modifier, ownCard = true, channel = channel)
 
     @Composable
     override fun FullScreen(driving: Boolean, modifier: Modifier) = VisualizerFullScreen(this, driving, modifier)
