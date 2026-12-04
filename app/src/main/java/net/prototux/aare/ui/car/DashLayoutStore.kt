@@ -310,7 +310,9 @@ internal data class DashLayoutStore(
         } else {
             resolveEmptyCards(saved.root, isKnownCard, EmptyCardPolicy.COLLAPSE)
         }
-        if (!fits(knownTree, containerWidthDp, containerHeightDp, gutterDp, minSizes)) {
+        // Checked at the layout's own Gap and Border, the room its cards are laid out in.
+        val spacing = dashSpacing(saved.gapDp, saved.marginDp, gutterDp)
+        if (!fits(knownTree, spacing.width(containerWidthDp), spacing.height(containerHeightDp), spacing.gapDp, minSizes)) {
             return automatic(DashLayoutSource.FALLBACK_TOO_SMALL)
         }
         val displayTree = resolveEmptyCards(knownTree, isVisible, emptyPolicy)

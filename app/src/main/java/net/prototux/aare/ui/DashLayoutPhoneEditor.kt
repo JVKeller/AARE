@@ -1236,7 +1236,7 @@ private fun PhoneLayoutCanvas(
     var dragMoved by remember { mutableStateOf(Offset.Zero) }
 
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val fit = remember(contentWidthDp, contentHeightDp, maxWidth) {
+        val fit = remember(contentWidthDp, contentHeightDp, marginDp, maxWidth) {
             // The frame's margin comes off the room the cards get.
             fitCanvasScale(contentWidthDp + 2 * marginDp, contentHeightDp + 2 * marginDp, maxWidth.value - 2 * CANVAS_MARGIN_DP, maxCanvasHeightDp = 360f)
         }
@@ -1429,7 +1429,7 @@ private fun PhoneLayoutCanvas(
                     modifier = Modifier
                         .offset(x = hitLeft.dp, y = hitTop.dp)
                         .size(hitW.dp, hitH.dp)
-                        .pointerInput(div.id, scale, tree, contentWidthDp, contentHeightDp) {
+                        .pointerInput(div.id, scale, tree, contentWidthDp, contentHeightDp, gapDp) {
                             var bounds: DividerBounds? = null
                             var rawDeltaCarDp = 0f
                             detectDragGestures(
