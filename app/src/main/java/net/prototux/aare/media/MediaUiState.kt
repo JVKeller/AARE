@@ -190,6 +190,7 @@ internal class MediaUi(val connection: MediaConnection, private val scope: Corou
     }
 
     fun selectTab(i: Int) {
+        opened = true
         tab = i
         stack.clear()
         view = MediaView.BROWSE
@@ -201,8 +202,10 @@ internal class MediaUi(val connection: MediaConnection, private val scope: Corou
      */
     fun open(item: MediaItem) {
         if (item.isBrowsableItem) {
+            opened = true
             stack += childLevel(item)
         } else if (item.isPlayableItem) {
+            opened = true
             connection.play(item)
             view = MediaView.NOW_PLAYING
         }
@@ -212,6 +215,7 @@ internal class MediaUi(val connection: MediaConnection, private val scope: Corou
     fun search(q: String) {
         val text = q.trim()
         if (text.isEmpty()) return
+        opened = true
         // One search level at a time, else Back re-shows a stale result and each search leaks a level.
         stack.removeAll { it.id.startsWith("search:") }
         stack += Level("search:$text", "“$text”", NodeLoader(scope, connection::loadListError) { page, size ->
@@ -223,6 +227,7 @@ internal class MediaUi(val connection: MediaConnection, private val scope: Corou
     val canGoBack: Boolean get() = view != MediaView.BROWSE || stack.isNotEmpty()
 
     fun back() {
+        opened = true
         when (view) {
             MediaView.QUEUE -> view = MediaView.NOW_PLAYING
             MediaView.NOW_PLAYING, MediaView.SEARCH -> view = MediaView.BROWSE
@@ -237,3 +242,49 @@ internal class MediaUi(val connection: MediaConnection, private val scope: Corou
     private fun level(id: String, title: String, hints: StyleHints) =
         Level(id, title, NodeLoader(scope, connection::loadListError) { page, size -> connection.children(id, page, size) }, hints)
 }
+
+/**
+ * Whether a newly opened media screen should jump to now playing once playback metadata arrives.
+ * On touch and D-pad head units that only happens when the app is already playing; on a rotary-knob
+ * car in key input mode it also happens for a paused track while the driver has not moved the knob
+ * elsewhere, so opening a music app lands straight on the play/pause button.
+ */
+internal fun shouldOpenNowPlaying(
+    opened: Boolean,
+    hasInfo: Boolean,
+    playing: Boolean,
+    rotary: Boolean,
+    keyInput: Boolean,
+    view: MediaView,
+    hasStack: Boolean,
+    knobUnmoved: Boolean,
+): Boolean = !opened && hasInfo && view == MediaView.BROWSE && !hasStack &&
+    (playing || (rotary && keyInput && knobUnmoved))
+
+/**
+ * Whether [NowPlayingView] should move rotary-knob focus directly onto the play/pause button.
+ * Only on a rotary-knob car in key input mode, once the track (and button) is present, and only
+ * while the driver has not turned or tilted the knob elsewhere.
+ */
+internal fun shouldFocusPlayPause(
+    rotary: Boolean,
+    keyInput: Boolean,
+    hasInfo: Boolean,
+    alreadyFocused: Boolean,
+    openedAtMove: Int,
+    knobMoves: Int,
+): Boolean = rotary && keyInput && hasInfo && !alreadyFocused && knobMoves == openedAtMove
+
+/**
+ * Whether [MediaAppScreen] should pull rotary-knob focus out of the rail once browse controls
+ * appear (for apps that connect slowly or have no current track metadata yet).
+ */
+internal fun shouldClaimBrowseFocus(
+    rotary: Boolean,
+    keyInput: Boolean,
+    hasFocusable: Boolean,
+    screenHasFocus: Boolean,
+    alreadyClaimed: Boolean,
+    openedAtMove: Int,
+    knobMoves: Int,
+): Boolean = rotary && keyInput && hasFocusable && !screenHasFocus && !alreadyClaimed && knobMoves == openedAtMove
