@@ -102,6 +102,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.horizontalScroll
@@ -109,6 +110,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
@@ -690,7 +692,8 @@ internal fun Dashboard(
         // for it under it or, on a very wide screen, beside it. Laid out, not drawn smaller: the
         // map is the navigation app's own surface, which a drawing transform doesn't move.
         val (shelfSide, shelfSize) = dashShelfSize(w, h)
-        val k = if (!previewing) 1f else if (shelfSide) (w - shelfSize - gutter.value) / w else (h - shelfSize - gutter.value) / h
+        // The shelf sits on the screen's edge, in the margin too: the cards keep a gutter clear of it.
+        val k = if (!previewing) 1f else if (shelfSide) (w + pad - shelfSize - gutter.value) / w else (h + pad - shelfSize - gutter.value) / h
         val gw = cw * k
         val gh = ch * k
         // The Border shrinks with the preview too, so it stays clear of the shelf.
@@ -708,7 +711,7 @@ internal fun Dashboard(
                 val n = seen.merge(leaf.cardId, 1, Int::plus)!!
                 key("${leaf.cardId}#$n") {
                     val placed = DashRect(rect.left + ox, rect.top + oy, rect.width, rect.height)
-                    Box(Modifier.offset(placed.left.dp, placed.top.dp).size(rect.width.dp, rect.height.dp).morphFrom(placed, editor == null).editorDrag(editor, leaf.id)) {
+                    Box(Modifier.snapTo(placed).morphFrom(placed, editor == null).editorDrag(editor, leaf.id)) {
                         val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
                         CompositionLocalProvider(LocalDashEditing provides (editor != null),
                             LocalCardShape provides cardShape(corner, themeRadius),
@@ -723,11 +726,26 @@ internal fun Dashboard(
             }
             if (editor != null) EditorOverlay(editor, geometry, pad + spacing.inset, pad)
         }
-        if (editor == null && key != null) Box(Modifier.fillMaxSize().padding(padding)) {
+        if (editor == null && key != null) {
+            // The shelf docks to the screen's edge, like a tab pulled out; the name keeps the dashboard's margin.
             DashLayoutShelf(state, actions, w, h, automatic)
-            DashLayoutName(state, actions)
+            Box(Modifier.fillMaxSize().padding(padding)) { DashLayoutName(state, actions) }
         }
     }
+}
+
+/**
+ * Lays a card out at [rect] (dp) on whole pixels: each edge is rounded once, so a card's right edge
+ * is the next one's left edge. With offset and size rounded apart, two cards with no gap can leave
+ * a pixel between them, or overlap by one.
+ */
+private fun Modifier.snapTo(rect: DashRect): Modifier = layout { measurable, _ ->
+    val l = (rect.left * density).roundToInt()
+    val t = (rect.top * density).roundToInt()
+    val w = ((rect.left + rect.width) * density).roundToInt() - l
+    val h = ((rect.top + rect.height) * density).roundToInt() - t
+    val placeable = measurable.measure(Constraints.fixed(w.coerceAtLeast(0), h.coerceAtLeast(0)))
+    layout(placeable.width, placeable.height) { placeable.place(l, t) }
 }
 
 /** A card's move into a new layout: it's laid out at once at [rect], and drawn sliding and scaling there from its old place. */
