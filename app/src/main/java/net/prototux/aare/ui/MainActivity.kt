@@ -2359,6 +2359,12 @@ private fun CarQuirkRows(car: String, known: KnownHeadUnits) {
 private fun CarCaptureCard(settings: Settings) {
     val live by CarScreenshot.live.collectAsState()
     var record by remember { mutableStateOf(settings.recordCarScreen) }
+    // The car switches it off when it disconnects: shown here even with this page open.
+    DisposableEffect(Unit) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "record_car_screen") record = settings.recordCarScreen }
+        settings.registerListener(listener)
+        onDispose { settings.unregisterListener(listener) }
+    }
     val ctx = LocalContext.current
     var folder by remember { mutableStateOf(CaptureFolder.chosen(ctx)) }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->

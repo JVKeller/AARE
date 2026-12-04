@@ -1729,6 +1729,8 @@ class CarSession(
         micRouter.shutdown()
         audioManager?.unregisterAudioRecordingCallback(recordingCallback)
         teardownVideo()
+        // A recording left on ends with the car (saved above), so the next drive isn't recorded by surprise.
+        if (settings.recordCarScreen) { settings.recordCarScreen = false; DiagLog.add("car screen recording: switched off with the car") }
         runtime.stop()
         CarData.reset(owner = this)
         scope.cancel()
