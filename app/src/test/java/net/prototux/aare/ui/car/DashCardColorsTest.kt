@@ -84,7 +84,10 @@ class DashCardColorsTest {
         assertEquals(Color.White, white.surfaceContainer)
         assertEquals(Color(0xFF1B1B1F), white.onSurface)
         assertTrue(white.surfaceContainerHigh.luminance() > 0.8f)
-        assertEquals(dark.inversePrimary, white.primary)
+        // The accent keeps the theme's hue, shaded toward the text: darker than the theme's, readable on white.
+        assertTrue(white.primary.luminance() < dark.primary.luminance())
+        assertTrue(white.primary.luminance() < 0.45f)
+        assertEquals(readableOn(white.primary), white.onPrimary)
         // A black card on a dark theme: the accent stays.
         assertEquals(dark.primary, cardScheme(dark, Color.Black).primary)
         // Mostly see-through: only the surface follows, so fades blend into the card, not the theme.

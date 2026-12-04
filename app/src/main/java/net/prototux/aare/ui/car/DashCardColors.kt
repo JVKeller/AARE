@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 
 /**
@@ -44,15 +45,18 @@ internal fun cardScheme(theme: ColorScheme, background: Color): ColorScheme {
     val text = readableOn(background) ?: return theme.copy(surfaceContainer = background)
     val solid = background.copy(alpha = 1f)
     // The theme's accent is made for its own surfaces: on a card the other way round (light on a dark
-    // theme, dark on a light one), the inverse accent, made for exactly that, reads instead.
+    // theme, dark on a light one), the same accent shaded halfway to the text reads instead, and what's
+    // drawn on it (a filled button's icon) follows.
     val flipped = (background.luminance() > 0.45f) != (theme.surface.luminance() > 0.45f)
+    val accent = if (flipped) lerp(theme.primary, text, 0.5f) else theme.primary
     return theme.copy(
         surfaceContainer = background,
         surfaceContainerHigh = text.copy(alpha = 0.08f).compositeOver(solid),
         surfaceContainerHighest = text.copy(alpha = 0.14f).compositeOver(solid),
         onSurface = text,
         onSurfaceVariant = text.copy(alpha = 0.78f),
-        primary = if (flipped) theme.inversePrimary else theme.primary,
+        primary = accent,
+        onPrimary = if (flipped) readableOn(accent) ?: theme.onPrimary else theme.onPrimary,
     )
 }
 
