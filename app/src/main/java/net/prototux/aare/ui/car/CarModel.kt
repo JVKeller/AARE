@@ -261,6 +261,8 @@ interface CarActions {
     fun saveDashLayouts(json: String) {}
     /** Play this track of [CarUiState.mediaQueue]. */
     fun mediaSkipTo(track: QueueTrack) {}
+    /** Opens [app] (the music player) with the full-screen visualizer over it, where that's allowed; else just the player. */
+    fun openVisualizer(app: CarAppEntry) = openApp(app)
 }
 
 /** The standard space between the rail's apps, in dp: tighter on a [compact] rail, wider on a [bottom] bar. */

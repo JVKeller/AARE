@@ -961,6 +961,11 @@ class CarRuntime(
         override fun mediaNext() = media.next()
         override fun mediaPrevious() = media.previous()
         override fun mediaSkipTo(track: QueueTrack) = media.skipTo(track.id)
+        override fun openVisualizer(app: CarAppEntry) {
+            openApp(app)
+            // Leaving it (a tap, Back, the knob) lands in the player.
+            media.enterFullScreen(ui.drivingRestricted)
+        }
         override fun dismissNotice(notice: CarNotice) { ui.notices.remove(notice) }
         override fun answerCall() = Calls.answer(context)
         override fun endCall() = Calls.end(context)

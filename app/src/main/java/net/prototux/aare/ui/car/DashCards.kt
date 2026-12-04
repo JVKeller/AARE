@@ -364,7 +364,8 @@ internal fun SpeedCard(car: CarData.State, modifier: Modifier) = Card(modifier, 
 @Composable
 internal fun VisualizerCard(state: CarUiState, actions: CarActions, modifier: Modifier) {
     val media = state.app(state.nowPlaying?.appId ?: state.activeMediaAppId)
-    Card(modifier, onClick = media?.let { { actions.openApp(it) } }) {
+    // A tap opens the full-screen visualizer in the player, or the player where that isn't allowed.
+    Card(modifier, onClick = media?.let { { actions.openVisualizer(it) } }) {
         LocalDashCardHooks.current.visualizer(Modifier.fillMaxSize().padding(12.dp))
         // What's playing, small, so the card says what it is between songs and in quiet parts.
         state.nowPlaying?.let { np ->
