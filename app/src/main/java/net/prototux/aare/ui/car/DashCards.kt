@@ -45,16 +45,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -564,7 +568,7 @@ internal fun cardScale(w: Dp, h: Dp, refW: Float, refH: Float, lo: Float = 0.6f,
  * current track (it scrolls back to it when the song changes); the knob walks the rows.
  */
 @Composable
-internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifier) = Card(modifier, controls = state.mediaQueue.any { !it.current }) {
+internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifier) = Card(modifier, controls = state.mediaQueue.isNotEmpty()) {
     val queue = state.mediaQueue
     if (queue.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(cardPadding(16.dp)), contentAlignment = Alignment.Center) {
@@ -574,12 +578,34 @@ internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifie
         return@Card
     }
     val current = queue.indexOfFirst { it.current }.coerceAtLeast(0)
+    val currentTrack = queue.getOrNull(current)
+    val keys = remember(queue) { queueRowKeys(queue) }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = current)
-    // Only when the song changes: the app adding tracks as the list nears its end (queue.size) must not
-    // throw the list (and the knob, on a row that scrolls away) back to the current track.
-    LaunchedEffect(current, queue.getOrNull(current)?.id) { list.scrollToItem(current) }
+    val currentFocus = remember { FocusRequester() }
+    var cardHasFocus by remember { mutableStateOf(false) }
+    // Knob move count when a track was picked in this card (-1 when none is pending): if the app
+    // re-keys the queue and disposes the pressed row before the effect runs, this still restores
+    // focus to the newly playing row (unless the driver already moved the knob elsewhere).
+    var restoreFocusAtMove by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(restoreFocusAtMove) {
+        if (restoreFocusAtMove >= 0) {
+            delay(QUEUE_FOCUS_RESTORE_MS)
+            restoreFocusAtMove = -1
+        }
+    }
     val editing = LocalDashEditing.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Follow a song change (not just tracks appended at the end), keeping knob focus on the newly
+    // playing row when focus was in this card.
+    LaunchedEffect(current, currentTrack?.id, currentTrack?.title, currentTrack?.subtitle) {
+        val keepFocus = shouldFocusCurrentQueueRow(CarFocusVisibility.keyInput, editing, cardHasFocus, restoreFocusAtMove, CarFocusVisibility.knobMoves)
+        restoreFocusAtMove = -1
+        list.scrollToItem(current)
+        if (keepFocus) {
+            withFrameNanos { }
+            runCatching { currentFocus.requestFocus() }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { cardHasFocus = it.hasFocus }) {
     // One text size for every row (per-row fitting made them uneven): from the card's width.
     val titleSize = (maxWidth.value / 12f).coerceIn(15f, 18f).sp
     val subSize = (titleSize.value * 0.78f).coerceAtLeast(12f).sp
@@ -587,8 +613,9 @@ internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifie
         Text(stringResource(R.string.dash_queue_title), style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            // keyed on the position too: buggy apps repeat queue ids, and duplicate keys crash the list
-            itemsIndexed(queue, key = { i, t -> "$i:${t.id}" }) { _, track ->
+            // Keyed by id + occurrence so trimming/shifting the queue keeps the focused row alive,
+            // while buggy apps repeating queue ids still can't crash the list.
+            itemsIndexed(queue, key = { i, _ -> keys[i] }) { i, track ->
                 val shape = MaterialTheme.shapes.small
                 val thumb = rememberQueueArt(track, state.nowPlaying?.art)
                 val onBg = if (track.current) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
@@ -596,7 +623,15 @@ internal fun QueueCard(state: CarUiState, actions: CarActions, modifier: Modifie
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = QUEUE_ROW_MIN_HEIGHT).clip(shape)
                         .background(if (track.current) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                        .carClickable(shape, enabled = !editing && !track.current) { actions.mediaSkipTo(track) }
+                        .let { if (i == current) it.focusRequester(currentFocus) else it }
+                        // Keep the current row focusable so becoming current after a press doesn't drop knob focus;
+                        // clicking the already-playing track is simply a no-op.
+                        .carClickable(shape, enabled = !editing) {
+                            if (!track.current) {
+                                if (CarFocusVisibility.keyInput) restoreFocusAtMove = CarFocusVisibility.knobMoves
+                                actions.mediaSkipTo(track)
+                            }
+                        }
                         .padding(start = 8.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -664,6 +699,36 @@ private fun rememberQueueArt(track: QueueTrack, nowPlayingArt: Bitmap?): Bitmap?
     }
     return loaded ?: if (track.current) nowPlayingArt else null
 }
+
+/** How long a pending knob pick in [QueueCard] waits for the player to update the queue before expiring. */
+private const val QUEUE_FOCUS_RESTORE_MS = 2_500L
+
+/**
+ * Stable, collision-free `LazyColumn` keys for [queue]: `"<id>#<occurrence>"`. Unlike positional
+ * keys (`"$i:$id"`), a track keeps its key when earlier tracks drop off the front of the queue, so
+ * Compose doesn't dispose the focused row; duplicate ids from buggy apps still get distinct keys.
+ */
+internal fun queueRowKeys(queue: List<QueueTrack>): List<String> {
+    val seen = HashMap<Long, Int>(queue.size)
+    return queue.map { track ->
+        val occurrence = seen[track.id] ?: 0
+        seen[track.id] = occurrence + 1
+        "${track.id}#$occurrence"
+    }
+}
+
+/**
+ * Whether [QueueCard] should move focus onto the newly playing row after a song change: only in
+ * key/knob mode outside the layout editor, and only when focus is in the card or a track was just
+ * picked here without the driver moving the knob elsewhere since.
+ */
+internal fun shouldFocusCurrentQueueRow(
+    keyInput: Boolean,
+    editing: Boolean,
+    cardHasFocus: Boolean,
+    restoreFocusAtMove: Int,
+    knobMoves: Int,
+): Boolean = keyInput && !editing && (cardHasFocus || (restoreFocusAtMove >= 0 && restoreFocusAtMove == knobMoves))
 
 /**
  * Thickens a one-color glyph (a turn arrow) by drawing it again around a small circle of [radius]:
