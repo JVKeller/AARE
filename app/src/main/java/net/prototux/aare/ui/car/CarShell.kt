@@ -84,8 +84,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -202,25 +202,26 @@ internal fun ContentArea(
     // The old screen fades out for a moment and can catch this first request; when it goes, its
     // focus goes with it and the next knob turn would start from the rail. So ask again until
     // the new screen holds it (a media screen also shows its buttons only once its app answers).
+    val shelfOpen = { state.layoutPickerOpen && state.screen == CarScreen.Dashboard && CarFocusVisibility.rotary }
     LaunchedEffect(state.screen) {
-        runCatching { focusEntry.requestFocus() }
+        if (!shelfOpen()) runCatching { focusEntry.requestFocus() }
         repeat(SCREEN_FOCUS_TRIES) {
             delay(SCREEN_FOCUS_RETRY_MS)
-            if (!contentFocused) {
+            if (!contentFocused && !shelfOpen()) {
                 val ok = runCatching { focusEntry.requestFocus() }.getOrDefault(false)
                 android.util.Log.d("AareFocus", "screen ${state.screen}: focus not in the content, asked again (ok=$ok)")
             }
         }
     }
-    LaunchedEffect(inputMode) { if (!contentFocused) runCatching { focusEntry.requestFocus() } }
+    LaunchedEffect(inputMode) { if (!contentFocused && !shelfOpen()) runCatching { focusEntry.requestFocus() } }
     // A screen whose app answers late (a media app's buttons, a hosted app's list) replaces the
     // item that held focus, and focus falls off the screen: the next knob turn would start from
     // the rail. On a knob car, when focus leaves the content for nowhere (not a tilt to the rail
     // or a banner: some pane holds it then), put it back. Any time, not only right after opening.
-    LaunchedEffect(contentFocused, state.screen) {
-        if (contentFocused || !CarFocusVisibility.rotary) return@LaunchedEffect
+    LaunchedEffect(contentFocused, state.screen, state.layoutPickerOpen) {
+        if (contentFocused || shelfOpen() || !CarFocusVisibility.rotary) return@LaunchedEffect
         delay(FOCUS_LOST_GRACE_MS)
-        if (RotaryAreas.focused() == null) {
+        if (!shelfOpen() && RotaryAreas.focused() == null) {
             val ok = runCatching { focusEntry.requestFocus() }.getOrDefault(false)
             android.util.Log.d("AareFocus", "screen ${state.screen}: focus fell off the screen, back into the content (ok=$ok)")
         }
@@ -698,7 +699,16 @@ internal fun Dashboard(
         val oy = pad + (spacing.inset * k) + if (shelfSide) (ch - gh) / 2 else 0f
         val geometry = remember(tree, gw, gh, spacing) { layoutGeometry(tree, gw, gh, spacing.gapDp) }
         val primaryMap = tree.leaves().firstOrNull { it.cardId == DashCard.MAP.id }?.id
-        Box(Modifier.fillMaxSize().onFocusChanged { editor?.dashFocused = it.hasFocus }) {
+        val cardsFocus = remember { FocusRequester() }
+        var wasPreviewing by remember { mutableStateOf(false) }
+        LaunchedEffect(previewing) {
+            if (wasPreviewing && !previewing && !state.editingLayout && state.screen == CarScreen.Dashboard && CarFocusVisibility.rotary && CarFocusVisibility.keyInput) {
+                withFrameNanos { }
+                if (!state.editingLayout && state.screen == CarScreen.Dashboard) runCatching { cardsFocus.requestFocus() }
+            }
+            wasPreviewing = previewing
+        }
+        Box(Modifier.fillMaxSize().focusRequester(cardsFocus).onFocusChanged { editor?.dashFocused = it.hasFocus }) {
             // All the cards side by side under one parent, keyed by card, the same with or without the
             // editor and from one layout to the next: moving or resizing one, opening the editor or
             // switching layouts doesn't re-create it, so the map card keeps the navigation app's
@@ -711,6 +721,7 @@ internal fun Dashboard(
                     Box(Modifier.offset(placed.left.dp, placed.top.dp).size(rect.width.dp, rect.height.dp).morphFrom(placed, editor == null).editorDrag(editor, leaf.id)) {
                         val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
                         CompositionLocalProvider(LocalDashEditing provides (editor != null),
+                            LocalDashPreviewing provides previewing,
                             LocalCardShape provides cardShape(corner, themeRadius),
                             LocalCardInset provides cardInsets(corner, rect.width, rect.height)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
@@ -814,6 +825,9 @@ private fun DashSlot(
 /** True inside the layout editor: the cards are shown but not used, so they aren't knob panes. */
 internal val LocalDashEditing = staticCompositionLocalOf { false }
 
+/** True while the layout shelf previews layouts on the dashboard: cards suppress knob glow/rings. */
+internal val LocalDashPreviewing = staticCompositionLocalOf { false }
+
 /**
  * A card with nothing to show now (no event, no notification): in the layout editor, so it can be
  * moved; and on a saved layout where every card is empty, so the dashboard isn't blank.
@@ -850,29 +864,31 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
     val shape = LocalCardShape.current ?: RoundedCornerShape(r)
     val border = LocalCarTheme.current.cardBorder
     val editing = LocalDashEditing.current
+    val previewing = LocalDashPreviewing.current
     val knob = !editing && CarFocusVisibility.rotary
+    val hideFocus = previewing && CarFocusVisibility.rotary
     // The knob move that landed on this card, -1 while the focus is elsewhere.
     var landedOn by remember { mutableIntStateOf(-1) }
     var fresh by remember { mutableStateOf(false) }
-    LaunchedEffect(landedOn) {
-        fresh = landedOn >= 0
+    LaunchedEffect(landedOn, previewing) {
+        fresh = !previewing && landedOn >= 0
         if (fresh) { delay(CARD_GLOW_MS); fresh = false }
     }
-    val glowing = knob && fresh && CarFocusVisibility.keyInput && CarFocusVisibility.knobMoves == landedOn
+    val glowing = knob && !previewing && fresh && CarFocusVisibility.keyInput && CarFocusVisibility.knobMoves == landedOn
     val glow by animateFloatAsState(if (glowing) 1f else 0f, tween(if (glowing) 120 else 350), label = "cardGlow")
     val color = MaterialTheme.colorScheme.primary
-    CompositionLocalProvider(LocalCardGlowing provides glowing) {
+    CompositionLocalProvider(LocalCardGlowing provides (glowing || hideFocus)) {
         Box(
             modifier
                 .onFocusChanged { landedOn = if (!it.hasFocus) -1 else if (landedOn >= 0) landedOn else CarFocusVisibility.knobMoves }
-                // Not in the layout editor: its own pane holds the cards' controls.
-                .let { if (editing) it else it.rotaryArea() }
+                // Not in the layout editor or shelf preview: its own pane holds the cards' controls.
+                .let { if (editing || hideFocus) it else it.rotaryArea() }
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .let { if (border > 0.dp) it.border(border, MaterialTheme.colorScheme.outline, shape) else it }
                 .drawWithContent {
                     drawContent()
-                    if (glow > 0f) {
+                    if (!hideFocus && glow > 0f) {
                         val outline = shape.createOutline(size, layoutDirection, this)
                         drawOutline(outline, color.copy(alpha = 0.14f * glow))
                         // Half of the stroke is clipped off: 4 dp inside the card's edge.
@@ -881,7 +897,7 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                 }
                 .carClickable(shape, highlight = !knob, onClick = onClick)
                 // Nothing to press: with a knob it still takes the focus, for the glow and so a tilt can land on it.
-                .let { if (knob && onClick == null && !controls) it.focusable() else it },
+                .let { if (knob && !previewing && onClick == null && !controls) it.focusable() else it },
         ) { CompositionLocalProvider(LocalCardShape provides null) { content() } }
     }
 }
