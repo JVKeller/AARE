@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -682,6 +683,9 @@ internal fun Dashboard(
         // The corners of the layout shown (null: the theme's), which each card can override.
         val layoutCorner = if (editor != null) editor.active?.cornerDp
             else saved?.layoutId?.let { id -> store.forHeadUnit(key!!).layouts.firstOrNull { it.id == id }?.cornerDp }
+        // The cards' background in the layout shown (null: the theme's), which each card can override.
+        val layoutColor = if (editor != null) editor.active?.cardColorArgb
+            else saved?.layoutId?.let { id -> store.forHeadUnit(key!!).layouts.firstOrNull { it.id == id }?.cardColorArgb }
         val themeRadius = LocalCarDimens.current.cardRadius
         // A card set to hide when empty that always shows a little (the phone, between calls) shrinks to a strip
         // instead. Not in the editor, which shows every card at its size.
@@ -715,6 +719,8 @@ internal fun Dashboard(
                         val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
                         CompositionLocalProvider(LocalDashEditing provides (editor != null),
                             LocalCardShape provides cardShape(corner, themeRadius),
+                            LocalCardColor provides resolveCardColor(leaf.colorArgb, layoutColor)?.takeIf { cardTakesColor(leaf.cardId) }?.let(::Color),
+                            LocalCardArt provides (leaf.showArt && cardTakesArt(leaf.cardId)),
                             LocalCardInset provides cardInsets(corner, rect.width, rect.height)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
                             if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = rect.height < 140f)
@@ -871,6 +877,9 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
     // On the dashboard, the card's corners as set in its layout (the theme's unless changed).
     val shape = LocalCardShape.current ?: RoundedCornerShape(r)
     val border = LocalCarTheme.current.cardBorder
+    // A background of its own (the layout editor's), with text that reads on it.
+    val own = LocalCardColor.current
+    val ownText = own?.let(::readableOn)
     val editing = LocalDashEditing.current
     val knob = !editing && CarFocusVisibility.rotary
     // The knob move that landed on this card, -1 while the focus is elsewhere.
@@ -890,7 +899,7 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                 // Not in the layout editor: its own pane holds the cards' controls.
                 .let { if (editing) it else it.rotaryArea() }
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(own ?: MaterialTheme.colorScheme.surfaceContainer)
                 .let { if (border > 0.dp) it.border(border, MaterialTheme.colorScheme.outline, shape) else it }
                 .drawWithContent {
                     drawContent()
@@ -904,7 +913,17 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                 .carClickable(shape, highlight = !knob, onClick = onClick)
                 // Nothing to press: with a knob it still takes the focus, for the glow and so a tilt can land on it.
                 .let { if (knob && onClick == null && !controls) it.focusable() else it },
-        ) { CompositionLocalProvider(LocalCardShape provides null) { content() } }
+        ) {
+            CompositionLocalProvider(LocalCardShape provides null, LocalCardColor provides null) {
+                if (ownText == null) content()
+                else {
+                    val scheme = MaterialTheme.colorScheme
+                    MaterialTheme(colorScheme = scheme.copy(onSurface = ownText, onSurfaceVariant = ownText.copy(alpha = 0.78f))) {
+                        CompositionLocalProvider(LocalContentColor provides ownText) { content() }
+                    }
+                }
+            }
+        }
     }
 }
 

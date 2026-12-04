@@ -45,6 +45,8 @@ internal data class NamedDashLayout(
     val gapDp: Int? = null,
     /** The space between its cards and the screen's edges (and the rail) in dp (0..[DASH_GAP_MAX]); null: the theme's gutter. */
     val marginDp: Int? = null,
+    /** Its cards' background (ARGB, opacity in the alpha); null: the theme's. A card can have its own ([DashNode.Leaf.colorArgb]). */
+    val cardColorArgb: Int? = null,
 )
 
 /**
@@ -167,6 +169,10 @@ internal data class DashLayoutStore(
     /** Sets [layoutId]'s outer margin (null: the theme's), clamped to 0..[DASH_GAP_MAX]. */
     fun setLayoutMargin(key: HeadUnitKey, layoutId: String, marginDp: Int?): DashLayoutStore =
         editLayout(key, layoutId) { it.copy(marginDp = marginDp?.coerceIn(0, DASH_GAP_MAX)) }
+
+    /** Sets [layoutId]'s cards' background (ARGB; null: the theme's). */
+    fun setLayoutCardColor(key: HeadUnitKey, layoutId: String, colorArgb: Int?): DashLayoutStore =
+        editLayout(key, layoutId) { it.copy(cardColorArgb = colorArgb) }
 
     private fun editLayout(key: HeadUnitKey, layoutId: String, change: (NamedDashLayout) -> NamedDashLayout): DashLayoutStore {
         val current = entries[key] ?: return this
@@ -340,7 +346,8 @@ internal data class DashLayoutStore(
                         .apply { layout.cornerDp?.let { put("r", it) } }
                         .apply { if (layout.hideRail) put("norail", true) }
                         .apply { layout.gapDp?.let { put("gap", it) } }
-                        .apply { layout.marginDp?.let { put("margin", it) } },
+                        .apply { layout.marginDp?.let { put("margin", it) } }
+                        .apply { layout.cardColorArgb?.let { put("bg", encodeColor(it)) } },
                 )
             }
             val huObj = JSONObject()
@@ -401,7 +408,8 @@ internal data class DashLayoutStore(
                         cornerDp = (lObj.opt("r") as? Number)?.toInt()?.let { clampCorner(it, round = false) },
                         hideRail = lObj.optBoolean("norail", false),
                         gapDp = (lObj.opt("gap") as? Number)?.toInt()?.coerceIn(0, DASH_GAP_MAX),
-                        marginDp = (lObj.opt("margin") as? Number)?.toInt()?.coerceIn(0, DASH_GAP_MAX)))
+                        marginDp = (lObj.opt("margin") as? Number)?.toInt()?.coerceIn(0, DASH_GAP_MAX),
+                        cardColorArgb = decodeColor(lObj.opt("bg"))))
                 }
                 val rawActive = huObj.optNonBlankString("active")
                 val validActive = rawActive?.takeIf { id -> layouts.any { it.id == id } }
@@ -420,6 +428,8 @@ internal data class DashLayoutStore(
                 .put("c", node.cardId)
                 .apply { if (node.hideWhenEmpty) put("hide", 1) }
                 .apply { node.cornerDp?.let { put("r", if (it == DASH_CORNER_ROUND) "round" else it) } }
+                .apply { node.colorArgb?.let { put("bg", encodeColor(it)) } }
+                .apply { if (node.showArt) put("art", 1) }
             is DashNode.Split -> {
                 val weights = JSONArray()
                 for (w in node.weights) {
@@ -451,7 +461,8 @@ internal data class DashLayoutStore(
                         is Number -> clampCorner(v.toInt(), round = false)
                         else -> null
                     }
-                    DashNode.Leaf(id = id, cardId = cardId, hideWhenEmpty = hide, cornerDp = corner)
+                    DashNode.Leaf(id = id, cardId = cardId, hideWhenEmpty = hide, cornerDp = corner, colorArgb = decodeColor(obj.opt("bg")),
+                        showArt = obj.optInt("art", 0) != 0)
                 }
                 "h", "v" -> {
                     val axis = if (obj.optString("t") == "h") SplitAxis.HORIZONTAL else SplitAxis.VERTICAL

@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -369,6 +370,9 @@ internal fun SpeedCard(car: CarData.State, modifier: Modifier) = Card(modifier, 
 internal fun VisualizerCard(state: CarUiState, actions: CarActions, modifier: Modifier) {
     val media = state.app(state.nowPlaying?.appId ?: state.activeMediaAppId)
     Card(modifier, onClick = media?.let { { actions.openApp(it) } }) {
+        // The art, faded, behind the bars (the card's option in the layout editor).
+        val art = state.nowPlaying?.art?.takeIf { LocalCardArt.current }
+        if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.3f)
         LocalDashCardHooks.current.visualizer(Modifier.fillMaxSize().padding(12.dp))
         // What's playing, small, so the card says what it is between songs and in quiet parts.
         state.nowPlaying?.let { np ->

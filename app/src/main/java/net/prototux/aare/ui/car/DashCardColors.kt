@@ -1,0 +1,58 @@
+package net.prototux.aare.ui.car
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+
+/**
+ * A dashboard card's own background: set per layout and per card in the layout editor
+ * ([NamedDashLayout.cardColorArgb], [DashNode.Leaf.colorArgb]); null, the theme's. Opacity is the
+ * colour's alpha, so the wallpaper can show through.
+ */
+internal val LocalCardColor = staticCompositionLocalOf<Color?> { null }
+
+/** Whether this card shows the playing track's art behind it ([DashNode.Leaf.showArt]). */
+internal val LocalCardArt = staticCompositionLocalOf { false }
+
+/** Cards that offer the art behind them: the visualizer, whose bars read well over it. */
+internal fun cardTakesArt(cardId: String): Boolean = cardId == DashCard.VISUALIZER.id
+
+/** The background a card is drawn with: its own, else its layout's, else null (the theme's). */
+internal fun resolveCardColor(leafArgb: Int?, layoutArgb: Int?): Int? = leafArgb ?: layoutArgb
+
+/** Cards whose background the user can't see: the map is the navigation app's own surface, edge to edge. */
+internal fun cardTakesColor(cardId: String): Boolean = cardId != DashCard.MAP.id && cardId != DashCard.VIDEO.id
+
+/**
+ * Light text on a dark background, dark on a light one. Null (keep the theme's) when the colour
+ * is mostly see-through: what's behind it, not the colour, decides then.
+ */
+internal fun readableOn(background: Color): Color? = when {
+    background.alpha < 0.5f -> null
+    background.luminance() > 0.45f -> Color(0xFF1B1B1F)
+    else -> Color(0xFFF1F0F4)
+}
+
+/** Ready-made backgrounds that read well in a car, dark ones first. Fully opaque; opacity is set apart. */
+internal val CARD_SWATCHES: List<Int> = listOf(
+    0xFF000000, 0xFF1C1B1F, 0xFF2B2930, 0xFF0D1B2A, 0xFF1B263B, 0xFF102A1E,
+    0xFF2A1A12, 0xFF2D1B2E, 0xFF3A0F14, 0xFF1F3A5F, 0xFF2E7D32, 0xFFB71C1C,
+    0xFFE65100, 0xFFF9A825, 0xFFECEFF1, 0xFFFFFFFF,
+).map { it.toInt() }
+
+/** Sets the alpha (0..100 %) of [argb], keeping its colour. */
+internal fun withOpacity(argb: Int, percent: Int): Int = (argb and 0x00FFFFFF) or ((percent.coerceIn(0, 100) * 255 / 100) shl 24)
+
+/** The opacity (0..100 %) in [argb]'s alpha. */
+internal fun opacityOf(argb: Int): Int = ((argb ushr 24) * 100 + 127) / 255
+
+/** "#AARRGGBB", the form layouts are saved in. */
+internal fun encodeColor(argb: Int): String = "#%08X".format(argb)
+
+/** A saved colour back ("#AARRGGBB" or "#RRGGBB", opaque); null for anything else. */
+internal fun decodeColor(value: Any?): Int? {
+    val s = (value as? String)?.removePrefix("#") ?: return null
+    if (s.length != 6 && s.length != 8) return null
+    val v = s.toLongOrNull(16) ?: return null
+    return if (s.length == 6) (0xFF000000L or v).toInt() else v.toInt()
+}

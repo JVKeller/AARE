@@ -42,13 +42,18 @@ internal sealed interface DashNode {
      * `"media"`, or future card types). When [hideWhenEmpty] is true, [EmptyCardPolicy.PER_CARD]
      * collapses this slot while it has nothing to show so neighbours take its space. [cornerDp]:
      * the card's own corner radius (0..[DASH_CORNER_MAX] dp, or [DASH_CORNER_ROUND]); null follows
-     * its layout's ([NamedDashLayout.cornerDp]).
+     * its layout's ([NamedDashLayout.cornerDp]). [colorArgb]: the card's own background, opacity in its
+     * alpha; null follows its layout's ([NamedDashLayout.cardColorArgb]), then the theme's. [showArt]: the
+     * playing track's art behind the card ([cardTakesArt]).
      */
     data class Leaf(
         val id: String,
         val cardId: String,
         val hideWhenEmpty: Boolean = false,
         val cornerDp: Int? = null,
+        val colorArgb: Int? = null,
+        /** The album art, faded, behind the card (the visualizer's option). */
+        val showArt: Boolean = false,
     ) : DashNode {
         init {
             require(id.isNotBlank()) { "Leaf id must not be blank" }
@@ -714,6 +719,28 @@ internal fun setLeafCorner(root: DashNode, leafId: String, cornerDp: Int?): Dash
     if (current.cornerDp == corner) return root
     fun rewrite(node: DashNode): DashNode = when (node) {
         is DashNode.Leaf -> if (node.id == leafId) node.copy(cornerDp = corner) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
+}
+
+/** Sets [leafId]'s own background (ARGB, see [DashNode.Leaf.colorArgb]); null: its layout's. */
+internal fun setLeafColor(root: DashNode, leafId: String, colorArgb: Int?): DashNode {
+    val current = root.findLeaf(leafId) ?: return root
+    if (current.colorArgb == colorArgb) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(colorArgb = colorArgb) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
+}
+
+/** Sets whether [leafId] shows the playing track's art behind it (see [DashNode.Leaf.showArt]). */
+internal fun setLeafShowArt(root: DashNode, leafId: String, show: Boolean): DashNode {
+    val current = root.findLeaf(leafId) ?: return root
+    if (current.showArt == show) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(showArt = show) else node
         is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
     }
     return rewrite(root)
