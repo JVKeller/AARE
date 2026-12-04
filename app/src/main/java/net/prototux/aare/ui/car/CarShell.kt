@@ -877,9 +877,8 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
     // On the dashboard, the card's corners as set in its layout (the theme's unless changed).
     val shape = LocalCardShape.current ?: RoundedCornerShape(r)
     val border = LocalCarTheme.current.cardBorder
-    // A background of its own (the layout editor's), with text that reads on it.
+    // A background of its own (the layout editor's): the theme's surfaces and text follow it (cardScheme).
     val own = LocalCardColor.current
-    val ownText = own?.let(::readableOn)
     val editing = LocalDashEditing.current
     val knob = !editing && CarFocusVisibility.rotary
     // The knob move that landed on this card, -1 while the focus is elsewhere.
@@ -915,12 +914,11 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                 .let { if (knob && onClick == null && !controls) it.focusable() else it },
         ) {
             CompositionLocalProvider(LocalCardShape provides null, LocalCardColor provides null) {
-                if (ownText == null) content()
-                else {
-                    val scheme = MaterialTheme.colorScheme
-                    MaterialTheme(colorScheme = scheme.copy(onSurface = ownText, onSurfaceVariant = ownText.copy(alpha = 0.78f))) {
-                        CompositionLocalProvider(LocalContentColor provides ownText) { content() }
-                    }
+                // One branch either way, so dragging the opacity doesn't re-create the card's content.
+                val scheme = MaterialTheme.colorScheme
+                val cardScheme = remember(scheme, own) { own?.let { cardScheme(scheme, it) } ?: scheme }
+                MaterialTheme(colorScheme = cardScheme) {
+                    CompositionLocalProvider(LocalContentColor provides cardScheme.onSurface) { content() }
                 }
             }
         }

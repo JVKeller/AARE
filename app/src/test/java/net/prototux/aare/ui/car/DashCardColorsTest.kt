@@ -1,6 +1,7 @@
 package net.prototux.aare.ui.car
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,6 +42,7 @@ class DashCardColorsTest {
         assertEquals(2, resolveCardColor(null, 2))
         assertNull(resolveCardColor(null, null))
         assertFalse(cardTakesColor(DashCard.MAP.id))
+        assertFalse(cardTakesColor(DashCard.VIDEO.id))
         assertTrue(cardTakesColor(DashCard.CLOCK.id))
         assertTrue(cardTakesArt(DashCard.VISUALIZER.id))
         assertFalse(cardTakesArt(DashCard.CLOCK.id))
@@ -61,6 +63,8 @@ class DashCardColorsTest {
         assertEquals(0xFF00FF00.toInt(), decodeColor("#00FF00"))
         assertEquals("#80FF0000", encodeColor(0x80FF0000.toInt()))
         assertNull(decodeColor("red"))
+        assertNull(decodeColor("#-12345"))
+        assertNull(decodeColor("#+12345"))
         assertNull(decodeColor(12))
         assertNull(decodeColor(null))
     }
@@ -70,5 +74,22 @@ class DashCardColorsTest {
         assertEquals(Color(0xFF1B1B1F), readableOn(Color.White))
         assertEquals(Color(0xFFF1F0F4), readableOn(Color.Black))
         assertNull(readableOn(Color.White.copy(alpha = 0.3f)))
+    }
+
+    @Test
+    fun aCardsThemeFollowsItsBackground() {
+        val dark = androidx.compose.material3.darkColorScheme()
+        // A white card on a dark theme: dark text, panels from the card's colour, the inverse accent.
+        val white = cardScheme(dark, Color.White)
+        assertEquals(Color.White, white.surfaceContainer)
+        assertEquals(Color(0xFF1B1B1F), white.onSurface)
+        assertTrue(white.surfaceContainerHigh.luminance() > 0.8f)
+        assertEquals(dark.inversePrimary, white.primary)
+        // A black card on a dark theme: the accent stays.
+        assertEquals(dark.primary, cardScheme(dark, Color.Black).primary)
+        // Mostly see-through: only the surface follows, so fades blend into the card, not the theme.
+        val glass = cardScheme(dark, Color.Black.copy(alpha = 0.3f))
+        assertEquals(Color.Black.copy(alpha = 0.3f), glass.surfaceContainer)
+        assertEquals(dark.onSurface, glass.onSurface)
     }
 }

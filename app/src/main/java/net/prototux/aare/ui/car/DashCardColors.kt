@@ -1,7 +1,9 @@
 package net.prototux.aare.ui.car
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 
 /**
@@ -33,6 +35,27 @@ internal fun readableOn(background: Color): Color? = when {
     else -> Color(0xFFF1F0F4)
 }
 
+/**
+ * The theme as seen inside a card with its own [background]: the card's surface is that colour (what
+ * fades and panels inside it blend into), and where it's mostly opaque the text, the raised panels
+ * (a Home tile, a confirm box) and the accent colour follow it, so they read on it.
+ */
+internal fun cardScheme(theme: ColorScheme, background: Color): ColorScheme {
+    val text = readableOn(background) ?: return theme.copy(surfaceContainer = background)
+    val solid = background.copy(alpha = 1f)
+    // The theme's accent is made for its own surfaces: on a card the other way round (light on a dark
+    // theme, dark on a light one), the inverse accent, made for exactly that, reads instead.
+    val flipped = (background.luminance() > 0.45f) != (theme.surface.luminance() > 0.45f)
+    return theme.copy(
+        surfaceContainer = background,
+        surfaceContainerHigh = text.copy(alpha = 0.08f).compositeOver(solid),
+        surfaceContainerHighest = text.copy(alpha = 0.14f).compositeOver(solid),
+        onSurface = text,
+        onSurfaceVariant = text.copy(alpha = 0.78f),
+        primary = if (flipped) theme.inversePrimary else theme.primary,
+    )
+}
+
 /** Ready-made backgrounds that read well in a car, dark ones first. Fully opaque; opacity is set apart. */
 internal val CARD_SWATCHES: List<Int> = listOf(
     0xFF000000, 0xFF1C1B1F, 0xFF2B2930, 0xFF0D1B2A, 0xFF1B263B, 0xFF102A1E,
@@ -52,7 +75,7 @@ internal fun encodeColor(argb: Int): String = "#%08X".format(argb)
 /** A saved colour back ("#AARRGGBB" or "#RRGGBB", opaque); null for anything else. */
 internal fun decodeColor(value: Any?): Int? {
     val s = (value as? String)?.removePrefix("#") ?: return null
-    if (s.length != 6 && s.length != 8) return null
-    val v = s.toLongOrNull(16) ?: return null
+    if (s.length != 6 && s.length != 8 || s.any { it !in '0'..'9' && it.lowercaseChar() !in 'a'..'f' }) return null
+    val v = s.toLong(16)
     return if (s.length == 6) (0xFF000000L or v).toInt() else v.toInt()
 }
