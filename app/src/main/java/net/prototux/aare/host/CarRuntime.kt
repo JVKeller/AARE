@@ -1340,7 +1340,7 @@ class CarRuntime(
         val baseDensity = LocalDensity.current
         val cardBackdrop = remember<@Composable (Modifier) -> Unit> { { mod -> media.CardVisual(mod) } }
         val dashCardHooks = remember {
-            DashCardHooks(icon = icons::load, visualizer = { mod, channel -> media.DashVisual(mod, channel) },
+            DashCardHooks(icon = icons::load, visualizer = { mod, channel, bars -> media.DashVisual(mod, channel, bars) },
                 video = { mod -> VideoCard(ui.drivingRestricted, onExpand = ::expandVideo, modifier = mod) },
                 hasVideo = { VideoSession.item != null })
         }

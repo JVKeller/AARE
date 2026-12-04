@@ -62,9 +62,16 @@ data class VisualStyle(
 )
 
 @Composable
-internal fun visualStyle(settings: Settings): VisualStyle {
-    val accent = MaterialTheme.colorScheme.primary
-    val stops = if (settings.visualizerColors == Settings.VISUAL_COLORS_SYSTEM) null else SPECTRAL
+internal fun visualStyle(settings: Settings, bars: String? = null): VisualStyle {
+    // [bars]: a visualizer card's own colours (DashNode.Leaf.barColors); null: the app's setting.
+    val custom = bars?.let { net.prototux.aare.ui.car.decodeColor(it) }?.let(::Color)
+    val accent = custom ?: MaterialTheme.colorScheme.primary
+    val spectral = when (bars) {
+        null -> settings.visualizerColors != Settings.VISUAL_COLORS_SYSTEM
+        net.prototux.aare.ui.car.BARS_SPECTRUM -> true
+        else -> false
+    }
+    val stops = if (spectral) SPECTRAL else null
     return VisualStyle(
         stops, accent, accent.copy(alpha = 0.6f),
         rounded = settings.visualizerBars == Settings.VISUAL_BARS_ROUNDED,

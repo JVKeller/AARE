@@ -130,5 +130,13 @@ class DashCardColorsTest {
         // Mono is the default and isn't written.
         assertFalse(DashLayoutStore().saveLayout(car, NamedDashLayout("b", "B", tree), activate = true).toJson().contains("\"ch\""))
         assertSame(pair, setLeafChannel(pair, "l", net.prototux.aare.audio.Mix.LEFT))
+        // Bar colours: spectrum, theme or a colour; anything else is refused.
+        val coloured = setLeafBarColors(setLeafBarColors(pair, "l", BARS_THEME), "r", "#FF00FF00")
+        val back = DashLayoutStore.fromJson(DashLayoutStore().saveLayout(car, NamedDashLayout("c", "C", coloured), activate = true).toJson())
+            .forHeadUnit(car).layouts.single().root
+        assertEquals(BARS_THEME, back.findLeaf("l")!!.barColors)
+        assertEquals("#FF00FF00", back.findLeaf("r")!!.barColors)
+        assertSame(coloured, setLeafBarColors(coloured, "l", "purple"))
+        assertNull(setLeafBarColors(coloured, "l", null).findLeaf("l")!!.barColors)
     }
 }

@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
  * [ownCard]: the dashboard's visualizer card, not the media card's backdrop.
  */
 @Composable
-internal fun MediaCardVisual(hub: DefaultMediaHub, modifier: Modifier, ownCard: Boolean = false, channel: net.prototux.aare.audio.Mix = net.prototux.aare.audio.Mix.MONO) {
+internal fun MediaCardVisual(hub: DefaultMediaHub, modifier: Modifier, ownCard: Boolean = false, channel: net.prototux.aare.audio.Mix = net.prototux.aare.audio.Mix.MONO, bars: String? = null) {
     val settings = hub.settings
     @Suppress("UNUSED_EXPRESSION") hub.visualSettings // recompose when they change
     if (!ownCard && !settings.visualizerOnCard) return
@@ -23,6 +23,6 @@ internal fun MediaCardVisual(hub: DefaultMediaHub, modifier: Modifier, ownCard: 
             bandsFor(maxWidth), stereo = false, running = playback?.playing == true && !hub.visualFullScreen,
             delayMs = { settings.visualizerDelayMs }, verboseLog = false, fallDbPerSec = fallDbPerSec(settings), single = channel,
         )
-        if (frames.hasSound) visual.Content(frames, stereo = false, style = visualStyle(settings), modifier = Modifier.matchParentSize())
+        if (frames.hasSound) visual.Content(frames, stereo = false, style = visualStyle(settings, bars), modifier = Modifier.matchParentSize())
     }
 }
