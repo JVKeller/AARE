@@ -751,6 +751,7 @@ internal fun setLeafShowArt(root: DashNode, leafId: String, show: Boolean): Dash
 /** Sets [leafId]'s own picture ([CardImages] id); null: its layout's. */
 internal fun setLeafImage(root: DashNode, leafId: String, imageId: String?): DashNode {
     val current = root.findLeaf(leafId) ?: return root
+    if (imageId != null && !validCardImageId(imageId)) return root
     if (current.imageId == imageId) return root
     fun rewrite(node: DashNode): DashNode = when (node) {
         is DashNode.Leaf -> if (node.id == leafId) node.copy(imageId = imageId) else node

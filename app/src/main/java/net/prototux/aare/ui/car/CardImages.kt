@@ -29,9 +29,18 @@ internal object CardImages {
     private const val DIR = "card-images"
     /** A card is at most about half a wide car screen: this is plenty, and keeps each file small. */
     private const val MAX_PX = 1280
-    private val cache = LruCache<String, ImageBitmap>(8)
+    /** In memory: about 24 MB of pictures, counted in KB, the most recently drawn kept. */
+    private val cache = object : LruCache<String, ImageBitmap>(24 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = (value.width * value.height * 4 / 1024).coerceAtLeast(1)
+    }
+    /** A temporary file younger than this may be an import still being written: cleanup leaves it. */
+    private const val TMP_GRACE_MS = 60_000L
 
-    private fun file(context: Context, id: String) = File(File(context.filesDir, DIR), "$id.jpg")
+    /** Only for an id made here ([validCardImageId]): nothing else can name a file outside the folder. */
+    private fun file(context: Context, id: String): File {
+        require(validCardImageId(id)) { "not a card picture id" }
+        return File(File(context.filesDir, DIR), "$id.jpg")
+    }
 
     /** Copies [uri] in (call off the main thread); its new id, or null if it can't be read or written. */
     fun import(context: Context, uri: Uri): String? {
@@ -49,23 +58,37 @@ internal object CardImages {
 
     /** Deletes the pictures no saved layout uses any more (call off the main thread). */
     fun prune(context: Context, used: Set<String>) {
+        val now = System.currentTimeMillis()
         File(context.filesDir, DIR).listFiles()?.forEach { f ->
-            if (f.nameWithoutExtension !in used || f.name.endsWith(".tmp")) { f.delete(); cache.remove(f.nameWithoutExtension) }
+            when {
+                f.name.endsWith(".tmp") -> if (now - f.lastModified() > TMP_GRACE_MS) f.delete()
+                f.nameWithoutExtension !in used -> { f.delete(); cache.remove(f.nameWithoutExtension) }
+            }
         }
     }
 
-    /** The picture, or null while it loads or if it's gone. */
-    fun load(context: Context, id: String): ImageBitmap? = cache.get(id) ?: runCatching {
-        BitmapFactory.decodeFile(file(context, id).path)?.asImageBitmap()
-    }.getOrNull()?.also { cache.put(id, it) }
+    /** The picture if it's already in memory, without touching the disk (for the first frame). */
+    fun peek(id: String): ImageBitmap? = cache.get(id)
+
+    /**
+     * The picture (call off the main thread), or null if it's gone. One at a time: cards that share
+     * a layout's picture wait for the first to decode it, then all draw that same one.
+     */
+    @Synchronized
+    fun load(context: Context, id: String): ImageBitmap? {
+        if (!validCardImageId(id)) return null
+        cache.get(id)?.let { return it }
+        return runCatching { BitmapFactory.decodeFile(file(context, id).path)?.asImageBitmap() }.getOrNull()?.also { cache.put(id, it) }
+    }
 }
 
 /** The picture [id] for a card, loaded off the main thread; null without one or until it's ready. */
 @Composable
 internal fun rememberCardImage(id: String?): ImageBitmap? {
     val context = LocalContext.current
-    val image by produceState<ImageBitmap?>(null, id) {
-        value = id?.let { withContext(Dispatchers.IO) { CardImages.load(context.applicationContext, it) } }
+    // Already in memory: drawn from the first frame, no flash of the plain card.
+    val image by produceState(id?.let(CardImages::peek), id) {
+        if (value == null) value = id?.let { withContext(Dispatchers.IO) { CardImages.load(context.applicationContext, it) } }
     }
     return image
 }

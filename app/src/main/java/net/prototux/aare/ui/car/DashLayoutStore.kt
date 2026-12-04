@@ -178,7 +178,7 @@ internal data class DashLayoutStore(
 
     /** Sets [layoutId]'s picture behind its cards ([CardImages] id; null: none). */
     fun setLayoutCardImage(key: HeadUnitKey, layoutId: String, imageId: String?): DashLayoutStore =
-        editLayout(key, layoutId) { it.copy(cardImageId = imageId) }
+        if (imageId != null && !validCardImageId(imageId)) this else editLayout(key, layoutId) { it.copy(cardImageId = imageId) }
 
     /** Every picture a saved layout uses, so the others can be deleted ([CardImages.prune]). */
     fun imageIds(): Set<String> = entries.values.flatMap { e ->

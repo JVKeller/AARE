@@ -113,5 +113,8 @@ class DashCardColorsTest {
         assertNull(DashLayoutStore.fromJson(tampered).forHeadUnit(car).layouts.single().root.findLeaf("clock")!!.imageId)
         assertTrue(validCardImageId(id))
         assertFalse(validCardImageId("../x"))
+        // Setters refuse a name that isn't one of ours.
+        assertSame(tree, setLeafImage(tree, "clock", "../x"))
+        assertSame(store, store.setLayoutCardImage(car, "a", "../x"))
     }
 }

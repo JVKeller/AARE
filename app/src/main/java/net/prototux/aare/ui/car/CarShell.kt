@@ -888,7 +888,8 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
     val border = LocalCarTheme.current.cardBorder
     // A background of its own (the layout editor's): the theme's surfaces and text follow it (cardScheme).
     val own = LocalCardColor.current
-    val picture = LocalCardImage.current?.let { remember(it) { BitmapPainter(it) } }
+    val image = LocalCardImage.current
+    val picture = remember(image) { image?.let(::BitmapPainter) }
     val editing = LocalDashEditing.current
     val knob = !editing && CarFocusVisibility.rotary
     // The knob move that landed on this card, -1 while the focus is elsewhere.
