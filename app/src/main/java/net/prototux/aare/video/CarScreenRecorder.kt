@@ -32,11 +32,11 @@ class CarScreenRecorder(context: Context) {
         var m: MediaMuxer? = null
         runCatching {
             file.parentFile?.mkdirs()
-            m = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also {
-                track = it.addTrack(format)
-                it.start()
-            }
-            muxer = m
+            val created = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            m = created // before addTrack/start, so a failure there still releases it
+            track = created.addTrack(format)
+            created.start()
+            muxer = created
             DiagLog.add("car screen recording: ${file.name}")
         }.onFailure {
             // An MP4 can't take every codec the car may ask for (VP9 on older phones, for one).
