@@ -6,12 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ShelfKeyHandlerTest {
+class LayoutKnobKeysTest {
 
     @Test
     fun strayKeyUpFromOpeningLongPressDoesNotConfirm() {
         var confirmed = 0
-        val handler = ShelfKeyHandler(onStep = {}, onConfirm = { confirmed++ })
+        val handler = LayoutKnobKeys(onStep = {}, onConfirm = { confirmed++ })
 
         // Releasing the knob right after the long press opened the shelf is consumed without closing it.
         assertTrue(handler.onKey(Key.DirectionCenter, down = false, shift = false) == true)
@@ -31,7 +31,7 @@ class ShelfKeyHandlerTest {
     @Test
     fun turnsAndTiltsStepOnDownAndUnrelatedKeysPassThrough() {
         val steps = mutableListOf<Int>()
-        val handler = ShelfKeyHandler(onStep = { steps += it }, onConfirm = {})
+        val handler = LayoutKnobKeys(onStep = { steps += it }, onConfirm = {})
 
         assertTrue(handler.onKey(Key.Tab, down = true, shift = false) == true)
         assertTrue(handler.onKey(Key.Tab, down = false, shift = false) == true)

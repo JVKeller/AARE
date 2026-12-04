@@ -91,6 +91,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -202,7 +203,7 @@ internal fun ContentArea(
     // The old screen fades out for a moment and can catch this first request; when it goes, its
     // focus goes with it and the next knob turn would start from the rail. So ask again until
     // the new screen holds it (a media screen also shows its buttons only once its app answers).
-    val shelfOpen = { state.layoutPickerOpen && state.screen == CarScreen.Dashboard && CarFocusVisibility.rotary }
+    val shelfOpen = { state.layoutPickerOpen && state.screen == CarScreen.Dashboard && state.canPickDashLayout() && CarFocusVisibility.rotary }
     LaunchedEffect(state.screen) {
         if (!shelfOpen()) runCatching { focusEntry.requestFocus() }
         repeat(SCREEN_FOCUS_TRIES) {
@@ -708,7 +709,12 @@ internal fun Dashboard(
             }
             wasPreviewing = previewing
         }
-        Box(Modifier.fillMaxSize().focusRequester(cardsFocus).onFocusChanged { editor?.dashFocused = it.hasFocus }) {
+        Box(
+            Modifier.fillMaxSize()
+                .focusRequester(cardsFocus)
+                .let { if (CarFocusVisibility.rotary) it.focusRestorer() else it }
+                .onFocusChanged { editor?.dashFocused = it.hasFocus },
+        ) {
             // All the cards side by side under one parent, keyed by card, the same with or without the
             // editor and from one layout to the next: moving or resizing one, opening the editor or
             // switching layouts doesn't re-create it, so the map card keeps the navigation app's
@@ -897,7 +903,7 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                 }
                 .carClickable(shape, highlight = !knob, onClick = onClick)
                 // Nothing to press: with a knob it still takes the focus, for the glow and so a tilt can land on it.
-                .let { if (knob && !previewing && onClick == null && !controls) it.focusable() else it },
+                .let { if (knob && onClick == null && !controls) it.focusable() else it },
         ) { CompositionLocalProvider(LocalCardShape provides null) { content() } }
     }
 }

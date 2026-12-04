@@ -185,7 +185,7 @@ internal fun CarUiState.showsLayoutButton(): Boolean =
  * layouts, and a press confirms/dismisses only after seeing its own KeyDown so a releasing KeyUp
  * from the long press that opened the shelf cannot immediately close it.
  */
-internal class ShelfKeyHandler(
+internal class LayoutKnobKeys(
     private val onStep: (Int) -> Unit,
     private val onConfirm: () -> Unit,
 ) {
@@ -230,7 +230,7 @@ internal fun BoxScope.DashLayoutShelf(state: CarUiState, actions: CarActions, wi
         BackHandler { state.layoutPickerOpen = false }
         // The knob drives the shelf while open (outside AnimatedVisibility so closing releases it at once).
         DisposableEffect(Unit) {
-            val keys = ShelfKeyHandler(
+            val keys = LayoutKnobKeys(
                 onStep = { state.stepDashLayoutPreview(it, wrap = false) },
                 onConfirm = { state.keepDashLayoutPreview(actions) },
             )
@@ -338,7 +338,7 @@ internal fun BoxScope.DashLayoutName(state: CarUiState, actions: CarActions) {
     if (shown) {
         BackHandler { state.layoutNameUntil = 0L }
         DisposableEffect(Unit) {
-            val keys = ShelfKeyHandler(
+            val keys = LayoutKnobKeys(
                 onStep = { state.stepDashLayout(actions, it, wrap = false) },
                 onConfirm = { state.layoutNameUntil = 0L },
             )
