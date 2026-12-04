@@ -88,21 +88,11 @@ internal fun NowPlayingView(hub: DefaultMediaHub, source: PlaybackSource, state:
     val info = state.info
     val hasInfo = info != null
     LaunchedEffect(hasInfo) {
-        if (!hasInfo) return@LaunchedEffect
+        if (!hasInfo || playFocused) return@LaunchedEffect
         for (attempt in 0 until PLAY_FOCUS_TRIES) {
             if (attempt <= 1) withFrameNanos { } else delay(PLAY_FOCUS_RETRY_MS)
-            if (!shouldFocusPlayPause(
-                    rotary = CarFocusVisibility.rotary,
-                    keyInput = CarFocusVisibility.keyInput,
-                    hasInfo = hasInfo,
-                    alreadyFocused = playFocused,
-                    openedAtMove = enteredAtMove,
-                    knobMoves = CarFocusVisibility.knobMoves,
-                )
-            ) return@LaunchedEffect
-            val ok = runCatching { playFocus.requestFocus() }.getOrDefault(false)
-            android.util.Log.d("AareFocus", "now-playing play/pause focus (attempt=$attempt, ok=$ok)")
-            if (ok) {
+            if (!CarFocusVisibility.rotary || !CarFocusVisibility.keyInput || CarFocusVisibility.knobMoves != enteredAtMove) return@LaunchedEffect
+            if (runCatching { playFocus.requestFocus() }.getOrDefault(false)) {
                 playFocused = true
                 return@LaunchedEffect
             }

@@ -81,7 +81,6 @@ internal fun MediaAppScreen(hub: DefaultMediaHub, app: MediaApp, driving: Boolea
     val openedAtMove = remember(app.service) { CarFocusVisibility.knobMoves }
     val screenFocus = remember(app.service) { FocusRequester() }
     var screenHasFocus by remember(app.service) { mutableStateOf(false) }
-    var browseFocusClaimed by remember(app.service) { mutableStateOf(false) }
     LaunchedEffect(app.service) { hub.select(app) }
     val current by hub.connection.collectAsState()
     val connection = current?.takeIf { it.app.service == app.service }
@@ -102,50 +101,32 @@ internal fun MediaAppScreen(hub: DefaultMediaHub, app: MediaApp, driving: Boolea
     LaunchedEffect(ui, hasInfo, playing) {
         if (ui.opened || !hasInfo) return@LaunchedEffect
         val openNowPlaying = shouldOpenNowPlaying(
-            opened = ui.opened,
-            hasInfo = hasInfo,
-            playing = playing,
-            rotary = CarFocusVisibility.rotary,
-            keyInput = CarFocusVisibility.keyInput,
-            view = ui.view,
-            hasStack = ui.stack.isNotEmpty(),
+            opened = ui.opened, hasInfo = hasInfo, playing = playing,
+            rotary = CarFocusVisibility.rotary, keyInput = CarFocusVisibility.keyInput,
+            view = ui.view, hasStack = ui.stack.isNotEmpty(),
             knobUnmoved = CarFocusVisibility.knobMoves == openedAtMove,
         )
         ui.opened = true
         if (openNowPlaying) ui.view = MediaView.NOW_PLAYING
     }
+    // Limit the late Now-playing jump to the initial metadata window after connecting, so an app
+    // that stays without metadata doesn't later yank a touch user out of Browse.
+    LaunchedEffect(ui, status) {
+        if (!ui.opened && status !is MediaConnection.Status.Connecting) {
+            delay(OPEN_NOW_PLAYING_MS)
+            ui.opened = true
+        }
+    }
     // While connecting, the screen has no focusables and focus can fall back to the rail; once
-    // browse controls appear (for slow apps or apps with no current track yet), pull focus back in.
-    val browseHasFocusable = ui.view == MediaView.BROWSE && (
-        ui.canGoBack ||
-            !ui.tabs.isNullOrEmpty() ||
-            ui.level?.loader?.items?.isNotEmpty() == true ||
-            ui.level?.loader?.error != null ||
-            status is MediaConnection.Status.Failed ||
-            (status as? MediaConnection.Status.Ready)?.searchSupported == true ||
-            hasInfo ||
-            onShowVideo != null
-        )
-    LaunchedEffect(browseHasFocusable) {
-        if (!browseHasFocusable) return@LaunchedEffect
-        for (attempt in 0 until BROWSE_FOCUS_TRIES) {
-            if (attempt == 0) withFrameNanos { } else delay(BROWSE_FOCUS_RETRY_MS)
-            if (!shouldClaimBrowseFocus(
-                    rotary = CarFocusVisibility.rotary,
-                    keyInput = CarFocusVisibility.keyInput,
-                    hasFocusable = browseHasFocusable,
-                    screenHasFocus = screenHasFocus,
-                    alreadyClaimed = browseFocusClaimed,
-                    openedAtMove = openedAtMove,
-                    knobMoves = CarFocusVisibility.knobMoves,
-                )
-            ) return@LaunchedEffect
-            val ok = runCatching { screenFocus.requestFocus() }.getOrDefault(false)
-            android.util.Log.d("AareFocus", "media browse focus for ${app.packageName} (attempt=$attempt, ok=$ok)")
-            if (ok) {
-                browseFocusClaimed = true
-                return@LaunchedEffect
-            }
+    // content arrives (outside Now playing, which focuses play/pause itself), pull focus back in.
+    val level = ui.level
+    val itemCount = level?.loader?.items?.size ?: 0
+    val hasError = level?.loader?.error != null
+    LaunchedEffect(status, hasInfo, ui.view, level, itemCount, hasError) {
+        if (ui.view == MediaView.NOW_PLAYING || !CarFocusVisibility.rotary || !CarFocusVisibility.keyInput) return@LaunchedEffect
+        withFrameNanos { }
+        if (ui.view != MediaView.NOW_PLAYING && !screenHasFocus && CarFocusVisibility.knobMoves == openedAtMove) {
+            runCatching { screenFocus.requestFocus() }
         }
     }
     BackHandler(enabled = ui.canGoBack) { ui.back() }
@@ -444,5 +425,4 @@ private fun ExplicitBadge() {
     }
 }
 
-private const val BROWSE_FOCUS_TRIES = 3
-private const val BROWSE_FOCUS_RETRY_MS = 100L
+private const val OPEN_NOW_PLAYING_MS = 2_000L
