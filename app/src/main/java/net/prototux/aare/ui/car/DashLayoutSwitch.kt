@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -46,9 +47,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -176,15 +180,36 @@ internal fun CarUiState.stepDashLayout(actions: CarActions, by: Int, wrap: Boole
 internal fun CarUiState.showsLayoutButton(): Boolean =
     dashboardLayoutButton && screen == CarScreen.Dashboard && canPickDashLayout()
 
-/** The knob's turn and tilt: +1 / -1, or null for any other key. */
-private fun knobStep(e: KeyEvent): Int? = when (e.key) {
-    Key.Tab -> if (e.isShiftPressed) -1 else 1
-    Key.DirectionDown, Key.DirectionRight -> 1
-    Key.DirectionUp, Key.DirectionLeft -> -1
-    else -> null
-}
+/**
+ * Knob and D-pad handler for the layout shelf and name banner: turns and tilts step through
+ * layouts, and a press confirms/dismisses only after seeing its own KeyDown so a releasing KeyUp
+ * from the long press that opened the shelf cannot immediately close it.
+ */
+internal class LayoutKnobKeys(
+    private val onStep: (Int) -> Unit,
+    private val onConfirm: () -> Unit,
+) {
+    private var pressDown = false
 
-private fun isKnobPress(e: KeyEvent) = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+    fun onKey(key: Key, down: Boolean, shift: Boolean): Boolean? {
+        val step = when (key) {
+            Key.Tab -> if (shift) -1 else 1
+            Key.DirectionDown, Key.DirectionRight -> 1
+            Key.DirectionUp, Key.DirectionLeft -> -1
+            else -> null
+        }
+        return when {
+            step != null -> { if (down) onStep(step); true }
+            key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter -> {
+                if (down) pressDown = true else if (pressDown) { pressDown = false; onConfirm() }
+                true
+            }
+            else -> null
+        }
+    }
+
+    fun onKeyEvent(e: KeyEvent): Boolean? = onKey(e.key, e.type == KeyEventType.KeyDown, e.isShiftPressed)
+}
 
 /** The room left between the shelf tab and the screen's corners, along the edge it's docked to. */
 private val SHELF_TAB_INSET = 28.dp
@@ -204,6 +229,19 @@ internal fun BoxScope.DashLayoutShelf(state: CarUiState, actions: CarActions, wi
     val open = state.layoutPickerOpen && state.screen == CarScreen.Dashboard && state.canPickDashLayout()
     // Leaving the dashboard (or the last saved layout going) closes it, the layout as it was.
     LaunchedEffect(open) { if (!open) state.layoutPickerOpen = false }
+    if (open) {
+        BackHandler { state.layoutPickerOpen = false }
+        // The knob drives the shelf while open (outside AnimatedVisibility so closing releases it at once).
+        DisposableEffect(Unit) {
+            val keys = LayoutKnobKeys(
+                onStep = { state.stepDashLayoutPreview(it, wrap = false) },
+                onConfirm = { state.keepDashLayoutPreview(actions) },
+            )
+            val handler: (KeyEvent) -> Boolean? = keys::onKeyEvent
+            CarKnobCapture.handler = handler
+            onDispose { if (CarKnobCapture.handler === handler) CarKnobCapture.handler = null }
+        }
+    }
     val (side, size) = dashShelfSize(widthDp, heightDp)
     AnimatedVisibility(
         open,
@@ -211,13 +249,12 @@ internal fun BoxScope.DashLayoutShelf(state: CarUiState, actions: CarActions, wi
         enter = if (side) slideInHorizontally(tween(LAYOUT_MORPH_MS)) { it } + fadeIn() else slideInVertically(tween(LAYOUT_MORPH_MS)) { it } + fadeIn(),
         exit = if (side) slideOutHorizontally(tween(LAYOUT_MORPH_MS)) { it } + fadeOut() else slideOutVertically(tween(LAYOUT_MORPH_MS)) { it } + fadeOut(),
     ) {
-        ShelfContent(state, actions, widthDp, heightDp, automatic, side, size.dp)
+        ShelfContent(state, actions, widthDp, heightDp, automatic, side, size.dp, open)
     }
 }
 
 @Composable
-private fun ShelfContent(state: CarUiState, actions: CarActions, widthDp: Float, heightDp: Float, automatic: DashNode, side: Boolean, size: Dp) {
-    BackHandler { state.layoutPickerOpen = false }
+private fun ShelfContent(state: CarUiState, actions: CarActions, widthDp: Float, heightDp: Float, automatic: DashNode, side: Boolean, size: Dp, open: Boolean) {
     val active = state.activeDashLayoutId()
     val saved = state.savedDashLayouts()
     class Choice(val id: String?, val name: String, val root: DashNode, val starred: Boolean, val cornerDp: Int? = null)
@@ -227,19 +264,14 @@ private fun ShelfContent(state: CarUiState, actions: CarActions, widthDp: Float,
         else saved.firstOrNull { it.id == id }?.let { Choice(it.id, it.name, it.root, it.favorite, it.cornerDp) }
     }
     val cursor = choices.indexOfFirst { it.id == state.layoutPreviewId }.coerceAtLeast(0)
-    // The knob drives the shelf itself, not the focus: the cards would take the focus back.
-    DisposableEffect(Unit) {
-        val handler: (KeyEvent) -> Boolean? = { e ->
-            val down = e.type == KeyEventType.KeyDown
-            val step = knobStep(e)
-            when {
-                step != null -> { if (down) state.stepDashLayoutPreview(step, wrap = false); true }
-                isKnobPress(e) -> { if (!down) state.keepDashLayoutPreview(actions); true }
-                else -> null
-            }
+    // Hold rotary focus inside the shelf while open so shrinking/swapping preview cards can't drop
+    // focus off a card and bounce it onto another card.
+    val shelfFocus = remember { FocusRequester() }
+    LaunchedEffect(open, CarFocusVisibility.keyInput) {
+        if (open && CarFocusVisibility.rotary && CarFocusVisibility.keyInput) {
+            withFrameNanos { }
+            runCatching { shelfFocus.requestFocus() }
         }
-        CarKnobCapture.handler = handler
-        onDispose { if (CarKnobCapture.handler === handler) CarKnobCapture.handler = null }
     }
     val list = rememberLazyListState()
     LaunchedEffect(cursor) { list.animateScrollToItem((cursor - 1).coerceAtLeast(0)) }
@@ -278,6 +310,7 @@ private fun ShelfContent(state: CarUiState, actions: CarActions, widthDp: Float,
         }
     }
     val surface = Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .let { if (open && CarFocusVisibility.rotary) it.rotaryArea().focusRequester(shelfFocus).focusable() else it }
     if (side) {
         LazyColumn(Modifier.padding(vertical = SHELF_TAB_INSET).then(surface).width(size).fillMaxHeight(), state = list, contentPadding = PaddingValues(padding),
             verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -309,15 +342,11 @@ internal fun BoxScope.DashLayoutName(state: CarUiState, actions: CarActions) {
     if (shown) {
         BackHandler { state.layoutNameUntil = 0L }
         DisposableEffect(Unit) {
-            val handler: (KeyEvent) -> Boolean? = { e ->
-                val down = e.type == KeyEventType.KeyDown
-                val step = knobStep(e)
-                when {
-                    step != null -> { if (down) state.stepDashLayout(actions, step, wrap = false); true }
-                    isKnobPress(e) -> { if (!down) state.layoutNameUntil = 0L; true }
-                    else -> null
-                }
-            }
+            val keys = LayoutKnobKeys(
+                onStep = { state.stepDashLayout(actions, it, wrap = false) },
+                onConfirm = { state.layoutNameUntil = 0L },
+            )
+            val handler: (KeyEvent) -> Boolean? = keys::onKeyEvent
             CarKnobCapture.handler = handler
             onDispose { if (CarKnobCapture.handler === handler) CarKnobCapture.handler = null }
         }
