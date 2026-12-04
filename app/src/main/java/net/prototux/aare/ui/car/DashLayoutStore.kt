@@ -41,6 +41,10 @@ internal data class NamedDashLayout(
      * cars keep the rail, their only way to the apps.
      */
     val hideRail: Boolean = false,
+    /** The space between its cards in dp (0..[DASH_GAP_MAX]); null: the theme's gutter. */
+    val gapDp: Int? = null,
+    /** The space between its cards and the screen's edges (and the rail) in dp (0..[DASH_GAP_MAX]); null: the theme's gutter. */
+    val marginDp: Int? = null,
 )
 
 /**
@@ -154,6 +158,21 @@ internal data class DashLayoutStore(
         val corner = cornerDp?.let { clampCorner(it, round = false) }
         if (current.layouts.none { it.id == layoutId && it.cornerDp != corner }) return this
         return copy(entries = entries + (key to current.copy(layouts = current.layouts.map { if (it.id == layoutId) it.copy(cornerDp = corner) else it })))
+    }
+
+    /** Sets [layoutId]'s gap between cards (null: the theme's), clamped to 0..[DASH_GAP_MAX]. */
+    fun setLayoutGap(key: HeadUnitKey, layoutId: String, gapDp: Int?): DashLayoutStore =
+        editLayout(key, layoutId) { it.copy(gapDp = gapDp?.coerceIn(0, DASH_GAP_MAX)) }
+
+    /** Sets [layoutId]'s outer margin (null: the theme's), clamped to 0..[DASH_GAP_MAX]. */
+    fun setLayoutMargin(key: HeadUnitKey, layoutId: String, marginDp: Int?): DashLayoutStore =
+        editLayout(key, layoutId) { it.copy(marginDp = marginDp?.coerceIn(0, DASH_GAP_MAX)) }
+
+    private fun editLayout(key: HeadUnitKey, layoutId: String, change: (NamedDashLayout) -> NamedDashLayout): DashLayoutStore {
+        val current = entries[key] ?: return this
+        val layouts = current.layouts.map { if (it.id == layoutId) change(it) else it }
+        if (layouts == current.layouts) return this
+        return copy(entries = entries + (key to current.copy(layouts = layouts)))
     }
 
     /**
@@ -317,7 +336,9 @@ internal data class DashLayoutStore(
                         .apply { if (layout.favorite) put("fav", true) }
                         .apply { layout.densityDpi?.let { put("dpi", it) } }
                         .apply { layout.cornerDp?.let { put("r", it) } }
-                        .apply { if (layout.hideRail) put("norail", true) },
+                        .apply { if (layout.hideRail) put("norail", true) }
+                        .apply { layout.gapDp?.let { put("gap", it) } }
+                        .apply { layout.marginDp?.let { put("margin", it) } },
                 )
             }
             val huObj = JSONObject()
@@ -376,7 +397,9 @@ internal data class DashLayoutStore(
                     layouts.add(NamedDashLayout(id, name, deduplicateLeafIds(normalizeTree(parsedNode)), favorite = lObj.optBoolean("fav", false),
                         densityDpi = lObj.optInt("dpi", 0).takeIf { it > 0 }?.coerceIn(DASH_DENSITY_MIN, DASH_DENSITY_MAX),
                         cornerDp = (lObj.opt("r") as? Number)?.toInt()?.let { clampCorner(it, round = false) },
-                        hideRail = lObj.optBoolean("norail", false)))
+                        hideRail = lObj.optBoolean("norail", false),
+                        gapDp = (lObj.opt("gap") as? Number)?.toInt()?.coerceIn(0, DASH_GAP_MAX),
+                        marginDp = (lObj.opt("margin") as? Number)?.toInt()?.coerceIn(0, DASH_GAP_MAX)))
                 }
                 val rawActive = huObj.optNonBlankString("active")
                 val validActive = rawActive?.takeIf { id -> layouts.any { it.id == id } }
