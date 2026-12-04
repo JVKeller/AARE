@@ -235,7 +235,7 @@ internal fun ContentArea(
         when (screen) {
             CarScreen.Dashboard -> if (launcherHome) Launcher(state, actions, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize()) {
                 Wallpaper(state, Modifier.fillMaxSize())
-                Dashboard(state, actions, navMap, Modifier.fillMaxSize().padding(gutter))
+                Dashboard(state, actions, navMap, Modifier.fillMaxSize(), gutter)
             }
             CarScreen.Launcher -> Launcher(state, actions, Modifier.fillMaxSize())
             is CarScreen.App -> {
@@ -245,7 +245,7 @@ internal fun ContentArea(
                     app != null && secondary != null -> SplitPane(app, secondary, state, actions, appContent, Modifier.fillMaxSize())
                     app != null -> appContent(app, Modifier.fillMaxSize())
                     launcherHome -> Launcher(state, actions, Modifier.fillMaxSize())
-                    else -> Dashboard(state, actions, navMap, Modifier.fillMaxSize().padding(gutter))
+                    else -> Dashboard(state, actions, navMap, Modifier.fillMaxSize(), gutter)
                 }
             }
         }
@@ -609,6 +609,8 @@ internal fun Dashboard(
     actions: CarActions,
     navMap: @Composable (CarAppEntry, Modifier) -> Unit,
     modifier: Modifier,
+    /** The space around the cards by default; a layout's own Border replaces it (see dashSpacing). */
+    padding: Dp,
 ) {
     val gutter = LocalCarDimens.current.gutter
     val car by CarData.state.collectAsState()
@@ -632,9 +634,12 @@ internal fun Dashboard(
         }
     }
     val known: (String) -> Boolean = { id -> DashCard.entries.any { it.id == id } }
+    // The whole area, not padded by the caller: a layout's Border can be narrower than [padding], and
+    // a card laid out past its parent's edge would be cut short and miss touches there.
     BoxWithConstraints(modifier) {
-        val w = maxWidth.value
-        val h = maxHeight.value
+        val pad = padding.value
+        val w = maxWidth.value - 2 * pad
+        val h = maxHeight.value - 2 * pad
         val key = state.headUnitKey
         // The phone's layout editor draws at this size: the screen minus the rail and margins.
         // Every car also starts with the ready-made layouts (Commute, Music first), starred, once.
@@ -688,8 +693,9 @@ internal fun Dashboard(
         val k = if (!previewing) 1f else if (shelfSide) (w - shelfSize - gutter.value) / w else (h - shelfSize - gutter.value) / h
         val gw = cw * k
         val gh = ch * k
-        val ox = spacing.inset + if (shelfSide) 0f else (cw - gw) / 2
-        val oy = spacing.inset + if (shelfSide) (ch - gh) / 2 else 0f
+        // The Border shrinks with the preview too, so it stays clear of the shelf.
+        val ox = pad + (spacing.inset * k) + if (shelfSide) 0f else (cw - gw) / 2
+        val oy = pad + (spacing.inset * k) + if (shelfSide) (ch - gh) / 2 else 0f
         val geometry = remember(tree, gw, gh, spacing) { layoutGeometry(tree, gw, gh, spacing.gapDp) }
         val primaryMap = tree.leaves().firstOrNull { it.cardId == DashCard.MAP.id }?.id
         Box(Modifier.fillMaxSize().onFocusChanged { editor?.dashFocused = it.hasFocus }) {
@@ -715,9 +721,9 @@ internal fun Dashboard(
                     }
                 }
             }
-            if (editor != null) EditorOverlay(editor, geometry, spacing.inset)
+            if (editor != null) EditorOverlay(editor, geometry, pad + spacing.inset, pad)
         }
-        if (editor == null && key != null) {
+        if (editor == null && key != null) Box(Modifier.fillMaxSize().padding(padding)) {
             DashLayoutShelf(state, actions, w, h, automatic)
             DashLayoutName(state, actions)
         }

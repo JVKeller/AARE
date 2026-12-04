@@ -472,8 +472,11 @@ internal fun BoxScope.EditorVeil(editor: DashEditor, leaf: DashNode.Leaf, index:
 
 /** Over the whole dashboard while editing: the dividers' handles, the card picker and the layout bar. */
 @Composable
-/** [inset]: where the cards start, in dp from the dashboard's top left (the layout's margin, see dashSpacing). */
-internal fun BoxScope.EditorOverlay(editor: DashEditor, geometry: DashGeometry, inset: Float = 0f) {
+/**
+ * [inset]: where the cards start, in dp from the dashboard's top left (the layout's margin, see dashSpacing).
+ * [padding]: the dashboard's default space around the cards, which the layout bar keeps clear of.
+ */
+internal fun BoxScope.EditorOverlay(editor: DashEditor, geometry: DashGeometry, inset: Float = 0f, padding: Float = 0f) {
     LaunchedEffect(geometry) { editor.forgetStale(geometry) }
     // The knob goes through the editor's controls only (see DashEditor.onKey).
     DisposableEffect(editor, geometry) {
@@ -516,7 +519,7 @@ internal fun BoxScope.EditorOverlay(editor: DashEditor, geometry: DashGeometry, 
     }
 
     // The layout's own controls, floating over the cards' bottom edge.
-    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).zIndex(2f), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = (8f + padding).dp).zIndex(2f), horizontalAlignment = Alignment.CenterHorizontally) {
         val active = editor.active
         val hint = when {
             editor.tooSmall -> stringResource(R.string.dash_layout_too_small)

@@ -1,6 +1,7 @@
 package net.prototux.aare.ui.car
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -1055,6 +1056,22 @@ class DashLayoutTest {
         assertEquals(384f, s.height(400f))
         // No margin: the cards reach 12 dp further out, to the screen's edge.
         assertEquals(1024f, dashSpacing(null, 0, 12f).width(1000f))
+    }
+
+    @Test
+    fun aLayoutFitsAtItsOwnGapAndBorder() {
+        val car = HeadUnitKey("Mazda Connect", 1700, 640)
+        // Three map cards side by side: 480 dp of cards, plus the gaps.
+        val tree = DashNode.Split(SplitAxis.HORIZONTAL, (1..3).map { DashNode.Leaf("m$it", DashCard.MAP.id) }, listOf(1f, 1f, 1f))
+        fun source(gap: Int?, margin: Int?, width: Float) = DashLayoutStore()
+            .saveLayout(car, NamedDashLayout("a", "A", tree, gapDp = gap, marginDp = margin), activate = true)
+            .resolveLayout(car, width, 400f, 12f, DEFAULT_MIN_SIZES).source
+        // 470 dp: too narrow at the theme's spacing (504 needed), wide enough with no Gap or Border (494 of 480).
+        assertEquals(DashLayoutSource.FALLBACK_TOO_SMALL, source(null, null, 470f))
+        assertNotEquals(DashLayoutSource.FALLBACK_TOO_SMALL, source(0, 0, 470f))
+        // 520 dp: fits at the theme's spacing, not with a 32 dp Gap and Border (480 of 544).
+        assertNotEquals(DashLayoutSource.FALLBACK_TOO_SMALL, source(null, null, 520f))
+        assertEquals(DashLayoutSource.FALLBACK_TOO_SMALL, source(32, 32, 520f))
     }
 
     @Test
