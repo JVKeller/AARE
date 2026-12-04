@@ -61,6 +61,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -120,6 +122,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -137,6 +140,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1019,7 +1025,6 @@ internal fun PhoneLayoutEditorContent(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    cardStyleOpen = false
                                     val next = removeLeaf(tree, selectedLeaf.id)
                                     applyTree(next, selectLeaf = next.leaves().firstOrNull()?.id)
                                 },
@@ -1310,19 +1315,20 @@ internal fun PhoneLayoutEditorContent(
         )
     }
 
-    if (cardStyleOpen) {
-        val styleLeaf = validSelectedId?.let { tree.findLeaf(it) }
-        if (styleLeaf != null) {
-            CardStyleDialog(
-                leaf = styleLeaf,
-                layoutCornerDp = activeSaved?.cornerDp,
-                layoutColorArgb = activeSaved?.cardColorArgb,
-                onColorChange = { argb -> applyTree(setLeafColor(tree, styleLeaf.id, argb), selectLeaf = styleLeaf.id) },
-                onCornerChange = { corner -> applyTree(setLeafCorner(tree, styleLeaf.id, corner), selectLeaf = styleLeaf.id) },
-                onShowArtChange = { show -> applyTree(setLeafShowArt(tree, styleLeaf.id, show), selectLeaf = styleLeaf.id) },
-                onDismiss = { cardStyleOpen = false },
-            )
-        }
+    val styleLeaf = if (cardStyleOpen) validSelectedId?.let { tree.findLeaf(it) } else null
+    LaunchedEffect(cardStyleOpen, styleLeaf) {
+        if (cardStyleOpen && styleLeaf == null) cardStyleOpen = false
+    }
+    if (styleLeaf != null) {
+        CardStyleDialog(
+            leaf = styleLeaf,
+            layoutCornerDp = activeSaved?.cornerDp,
+            layoutColorArgb = activeSaved?.cardColorArgb,
+            onColorChange = { argb -> applyTree(setLeafColor(tree, styleLeaf.id, argb), selectLeaf = styleLeaf.id) },
+            onCornerChange = { corner -> applyTree(setLeafCorner(tree, styleLeaf.id, corner), selectLeaf = styleLeaf.id) },
+            onShowArtChange = { show -> applyTree(setLeafShowArt(tree, styleLeaf.id, show), selectLeaf = styleLeaf.id) },
+            onDismiss = { cardStyleOpen = false },
+        )
     }
 }
 
@@ -1422,6 +1428,7 @@ private fun PhoneLayoutCanvas(
                 val border = when {
                     isDragging -> BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary)
                     isDropTarget -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                    isSelected && ownColor != null -> BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
                     isSelected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
                     else -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
                 }
@@ -1484,7 +1491,10 @@ private fun PhoneLayoutCanvas(
                         }
                         .clickable { onTapLatest(leaf.id) },
                 ) {
-                    Box(Modifier.fillMaxSize()) {
+                    val selectedVeil = if (isSelected && !isDragging && !isDropTarget && ownColor != null) {
+                        Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                    } else Modifier
+                    Box(Modifier.fillMaxSize().then(selectedVeil)) {
                         // Clear of round corners, as on the car (whose themes' corners need nothing more).
                         Column(
                             Modifier.fillMaxSize().padding(pad),
@@ -2051,11 +2061,11 @@ private fun CardStyleDialog(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { onShowArtChange(!leaf.showArt) }
+                            .toggleable(value = leaf.showArt, role = Role.Checkbox, onValueChange = onShowArtChange)
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(checked = leaf.showArt, onCheckedChange = onShowArtChange)
+                        Checkbox(checked = leaf.showArt, onCheckedChange = null)
                         Spacer(Modifier.width(6.dp))
                         Text(
                             stringResource(R.string.dash_layout_card_show_art),
@@ -2119,6 +2129,7 @@ private fun CardColorPicker(
         ) {
             CARD_SWATCHES.forEach { swatch ->
                 val selected = colorArgb != null && (colorArgb and 0x00FFFFFF) == (swatch and 0x00FFFFFF)
+                val swatchHex = "#%06X".format(swatch and 0x00FFFFFF)
                 Box(
                     Modifier
                         .size(34.dp)
@@ -2129,7 +2140,10 @@ private fun CardColorPicker(
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                             shape = CircleShape,
                         )
-                        .clickable { onChange(pickSwatchColor(colorArgb, swatch)) },
+                        .semantics { contentDescription = swatchHex }
+                        .selectable(selected = selected, role = Role.RadioButton) {
+                            onChange(pickSwatchColor(colorArgb, swatch))
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (selected) {
@@ -2155,7 +2169,7 @@ private fun CardColorPicker(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                stringResource(R.string.dash_layout_bg_opacity_value, shownPct),
+                stringResource(R.string.dash_layout_percent_value, shownPct),
                 style = MaterialTheme.typography.titleSmall,
                 color = if (opacityEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -2234,13 +2248,13 @@ private fun CustomColorDialog(
 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.dash_layout_color_saturation), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.dash_layout_bg_opacity_value, (sat * 100f).roundToInt()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.dash_layout_percent_value, (sat * 100f).roundToInt()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(value = sat, onValueChange = { sat = it }, valueRange = 0f..1f)
 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.dash_layout_color_brightness), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.dash_layout_bg_opacity_value, (value * 100f).roundToInt()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.dash_layout_percent_value, (value * 100f).roundToInt()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(value = value, onValueChange = { value = it }, valueRange = 0f..1f)
             }

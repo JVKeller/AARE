@@ -363,7 +363,7 @@
     <string name="dash_layout_bg_custom">Custom…</string>
     <string name="dash_layout_bg_custom_title">Custom color</string>
     <string name="dash_layout_bg_opacity">Opacity</string>
-    <string name="dash_layout_bg_opacity_value">%1$d%%</string>
+    <string name="dash_layout_percent_value">%1$d%%</string>
     <string name="dash_layout_color_hue">Hue</string>
     <string name="dash_layout_color_hue_value">%1$d°</string>
     <string name="dash_layout_color_saturation">Saturation</string>
