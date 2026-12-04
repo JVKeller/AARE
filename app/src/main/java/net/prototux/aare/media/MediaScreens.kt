@@ -48,10 +48,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,8 +66,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
+import kotlinx.coroutines.delay
 import net.prototux.aare.R
 import net.prototux.aare.ui.theme.LocalCarDimens
+import net.prototux.aare.ui.car.CarFocusVisibility
 import net.prototux.aare.ui.car.carClickable
 
 /**
@@ -70,6 +78,10 @@ import net.prototux.aare.ui.car.carClickable
  */
 @Composable
 internal fun MediaAppScreen(hub: DefaultMediaHub, app: MediaApp, driving: Boolean, modifier: Modifier, onShowVideo: (() -> Unit)? = null) {
+    val openedAtMove = remember(app.service) { CarFocusVisibility.knobMoves }
+    val screenFocus = remember(app.service) { FocusRequester() }
+    var screenHasFocus by remember(app.service) { mutableStateOf(false) }
+    var browseFocusClaimed by remember(app.service) { mutableStateOf(false) }
     LaunchedEffect(app.service) { hub.select(app) }
     val current by hub.connection.collectAsState()
     val connection = current?.takeIf { it.app.service == app.service }
@@ -85,10 +97,55 @@ internal fun MediaAppScreen(hub: DefaultMediaHub, app: MediaApp, driving: Boolea
     // subscribe to the levels the user can see, so lists refresh when the app changes them
     val watched = ui.watched
     LaunchedEffect(connection, watched) { connection.watch(watched) }
-    LaunchedEffect(ui) {
-        if (!ui.opened) {
-            ui.opened = true
-            if (connection.state.value.info?.playing == true) ui.view = MediaView.NOW_PLAYING
+    val hasInfo = source.info != null
+    val playing = source.info?.playing == true
+    LaunchedEffect(ui, hasInfo, playing) {
+        if (ui.opened || !hasInfo) return@LaunchedEffect
+        val openNowPlaying = shouldOpenNowPlaying(
+            opened = ui.opened,
+            hasInfo = hasInfo,
+            playing = playing,
+            rotary = CarFocusVisibility.rotary,
+            keyInput = CarFocusVisibility.keyInput,
+            view = ui.view,
+            hasStack = ui.stack.isNotEmpty(),
+            knobUnmoved = CarFocusVisibility.knobMoves == openedAtMove,
+        )
+        ui.opened = true
+        if (openNowPlaying) ui.view = MediaView.NOW_PLAYING
+    }
+    // While connecting, the screen has no focusables and focus can fall back to the rail; once
+    // browse controls appear (for slow apps or apps with no current track yet), pull focus back in.
+    val browseHasFocusable = ui.view == MediaView.BROWSE && (
+        ui.canGoBack ||
+            !ui.tabs.isNullOrEmpty() ||
+            ui.level?.loader?.items?.isNotEmpty() == true ||
+            ui.level?.loader?.error != null ||
+            status is MediaConnection.Status.Failed ||
+            (status as? MediaConnection.Status.Ready)?.searchSupported == true ||
+            hasInfo ||
+            onShowVideo != null
+        )
+    LaunchedEffect(browseHasFocusable) {
+        if (!browseHasFocusable) return@LaunchedEffect
+        for (attempt in 0 until BROWSE_FOCUS_TRIES) {
+            if (attempt == 0) withFrameNanos { } else delay(BROWSE_FOCUS_RETRY_MS)
+            if (!shouldClaimBrowseFocus(
+                    rotary = CarFocusVisibility.rotary,
+                    keyInput = CarFocusVisibility.keyInput,
+                    hasFocusable = browseHasFocusable,
+                    screenHasFocus = screenHasFocus,
+                    alreadyClaimed = browseFocusClaimed,
+                    openedAtMove = openedAtMove,
+                    knobMoves = CarFocusVisibility.knobMoves,
+                )
+            ) return@LaunchedEffect
+            val ok = runCatching { screenFocus.requestFocus() }.getOrDefault(false)
+            android.util.Log.d("AareFocus", "media browse focus for ${app.packageName} (attempt=$attempt, ok=$ok)")
+            if (ok) {
+                browseFocusClaimed = true
+                return@LaunchedEffect
+            }
         }
     }
     BackHandler(enabled = ui.canGoBack) { ui.back() }
@@ -96,7 +153,12 @@ internal fun MediaAppScreen(hub: DefaultMediaHub, app: MediaApp, driving: Boolea
     // With a visualizer, now playing takes the whole screen: the bar's two buttons float over it.
     @Suppress("UNUSED_EXPRESSION") hub.visualSettings // recompose when they change
     val floating = ui.view == MediaView.NOW_PLAYING && NowPlayingVisuals.byId(hub.settings.nowPlayingVisual) != null
-    Box(modifier.background(MaterialTheme.colorScheme.background)) {
+    Box(
+        modifier
+            .background(MaterialTheme.colorScheme.background)
+            .onFocusChanged { screenHasFocus = it.hasFocus }
+            .focusRequester(screenFocus),
+    ) {
     // First for the knob (a turn either way reaches the screen below), drawn on top.
     if (floating) FloatingBar(ui, Modifier.zIndex(1f))
     Column(Modifier.fillMaxSize()) {
@@ -126,7 +188,7 @@ private fun FloatingBar(ui: MediaUi, modifier: Modifier) {
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.common_back), onClick = ui::back, modifier = scrim)
         Spacer(Modifier.weight(1f))
-        CircleButton(Icons.Rounded.LibraryMusic, stringResource(R.string.media_action_browse), onClick = { ui.view = MediaView.BROWSE }, modifier = scrim)
+        CircleButton(Icons.Rounded.LibraryMusic, stringResource(R.string.media_action_browse), onClick = { ui.opened = true; ui.view = MediaView.BROWSE }, modifier = scrim)
     }
 }
 
@@ -161,12 +223,12 @@ private fun TopBar(app: MediaApp, ui: MediaUi, status: MediaConnection.Status, s
         }
         val ready = status as? MediaConnection.Status.Ready
         if (ready?.searchSupported == true && ui.view == MediaView.BROWSE) {
-            CircleButton(Icons.Rounded.Search, stringResource(R.string.media_action_search), onClick = { ui.view = MediaView.SEARCH })
+            CircleButton(Icons.Rounded.Search, stringResource(R.string.media_action_search), onClick = { ui.opened = true; ui.view = MediaView.SEARCH })
         }
         if (ui.view == MediaView.NOW_PLAYING) {
-            CircleButton(Icons.Rounded.LibraryMusic, stringResource(R.string.media_action_browse), onClick = { ui.view = MediaView.BROWSE })
+            CircleButton(Icons.Rounded.LibraryMusic, stringResource(R.string.media_action_browse), onClick = { ui.opened = true; ui.view = MediaView.BROWSE })
         } else if (ui.view == MediaView.BROWSE && source.info != null) {
-            NowPlayingChip(source) { ui.view = MediaView.NOW_PLAYING }
+            NowPlayingChip(source) { ui.opened = true; ui.view = MediaView.NOW_PLAYING }
         }
     }
 }
@@ -381,3 +443,6 @@ private fun ExplicitBadge() {
         Text("E", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.surface)
     }
 }
+
+private const val BROWSE_FOCUS_TRIES = 3
+private const val BROWSE_FOCUS_RETRY_MS = 100L

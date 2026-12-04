@@ -48,9 +48,12 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -79,7 +82,32 @@ import net.prototux.aare.ui.car.carClickable
  */
 @Composable
 internal fun NowPlayingView(hub: DefaultMediaHub, source: PlaybackSource, state: SourceState, driving: Boolean, floatingBar: Boolean = false, setView: (MediaView) -> Unit) {
+    val enteredAtMove = remember { CarFocusVisibility.knobMoves }
+    val playFocus = remember { FocusRequester() }
+    var playFocused by remember { mutableStateOf(false) }
     val info = state.info
+    val hasInfo = info != null
+    LaunchedEffect(hasInfo) {
+        if (!hasInfo) return@LaunchedEffect
+        for (attempt in 0 until PLAY_FOCUS_TRIES) {
+            if (attempt <= 1) withFrameNanos { } else delay(PLAY_FOCUS_RETRY_MS)
+            if (!shouldFocusPlayPause(
+                    rotary = CarFocusVisibility.rotary,
+                    keyInput = CarFocusVisibility.keyInput,
+                    hasInfo = hasInfo,
+                    alreadyFocused = playFocused,
+                    openedAtMove = enteredAtMove,
+                    knobMoves = CarFocusVisibility.knobMoves,
+                )
+            ) return@LaunchedEffect
+            val ok = runCatching { playFocus.requestFocus() }.getOrDefault(false)
+            android.util.Log.d("AareFocus", "now-playing play/pause focus (attempt=$attempt, ok=$ok)")
+            if (ok) {
+                playFocused = true
+                return@LaunchedEffect
+            }
+        }
+    }
     if (info == null) {
         // right after a tap the app needs a moment to resolve the item: wait before saying "nothing"
         var waited by remember { mutableStateOf(false) }
@@ -157,7 +185,7 @@ internal fun NowPlayingView(hub: DefaultMediaHub, source: PlaybackSource, state:
                                 strip(Modifier.weight(1f).fillMaxWidth())
                             }
                         }
-                        IslandControls(hub, source, state, setView, wake, wakeKey = info.title to info.playing, Modifier.align(Alignment.BottomCenter))
+                        IslandControls(hub, source, state, setView, wake, wakeKey = info.title to info.playing, playFocus = playFocus, modifier = Modifier.align(Alignment.BottomCenter))
                     }
                 } else {
                     Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -168,7 +196,7 @@ internal fun NowPlayingView(hub: DefaultMediaHub, source: PlaybackSource, state:
                 }
                 if (portrait || visual == null) {
                     Spacer(Modifier.height(12.dp))
-                    Controls(hub, source, state, setView)
+                    Controls(hub, source, state, setView, playFocus)
                 }
             }
         }
@@ -202,7 +230,7 @@ private fun Modifier.wakes(wake: IslandWake): Modifier = this
 @Composable
 private fun IslandControls(
     hub: DefaultMediaHub, source: PlaybackSource, state: SourceState, setView: (MediaView) -> Unit,
-    wake: IslandWake, wakeKey: Any?, modifier: Modifier,
+    wake: IslandWake, wakeKey: Any?, playFocus: FocusRequester, modifier: Modifier,
 ) {
     val touch = LocalCarDimens.current.touchTarget
     var awake by remember { mutableStateOf(true) }
@@ -236,6 +264,7 @@ private fun IslandControls(
                 CircleButton(
                     if (state.showPause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (state.showPause) R.string.media_action_pause else R.string.media_action_play),
                     onClick = source::playPause, filled = true, size = ISLAND_PLAY_SIZE,
+                    modifier = Modifier.focusRequester(playFocus),
                 )
             },
             end = {
@@ -277,7 +306,7 @@ private fun Details(state: SourceState, info: PlaybackInfo, source: PlaybackSour
  * the queue at the end. Extra buttons are dropped when narrow.
  */
 @Composable
-private fun Controls(hub: DefaultMediaHub, source: PlaybackSource, state: SourceState, setView: (MediaView) -> Unit) {
+private fun Controls(hub: DefaultMediaHub, source: PlaybackSource, state: SourceState, setView: (MediaView) -> Unit, playFocus: FocusRequester) {
     val touch = LocalCarDimens.current.touchTarget
     val playSize = PLAY_SIZE
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -291,6 +320,7 @@ private fun Controls(hub: DefaultMediaHub, source: PlaybackSource, state: Source
             CircleButton(
                 if (state.showPause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (state.showPause) R.string.media_action_pause else R.string.media_action_play),
                 onClick = source::playPause, filled = true, size = playSize,
+                modifier = Modifier.focusRequester(playFocus),
             )
             row.next?.let { ActionButton(hub, it) }
                 ?: CircleButton(Icons.Rounded.SkipNext, stringResource(R.string.media_action_next), onClick = source::next, enabled = state.canNext)
@@ -302,6 +332,8 @@ private fun Controls(hub: DefaultMediaHub, source: PlaybackSource, state: Source
 
 private val PLAY_SIZE = 96.dp
 private val ISLAND_PLAY_SIZE = 100.dp
+private const val PLAY_FOCUS_TRIES = 4
+private const val PLAY_FOCUS_RETRY_MS = 100L
 
 /** Position extrapolated from the last sample while playing; a slider when seeking is allowed. */
 @Composable
