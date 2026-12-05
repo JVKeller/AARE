@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NotificationFitTest {
-    private fun fit(h: Int) = notificationFit(h.dp, 24.dp, 20.dp)
+    private fun fit(h: Int) = notificationFit(h.dp, 24.dp, 24.dp, 20.dp)
 
     @Test fun tallCardShowsEverything() = assertEquals(NotificationFit(true, 3), fit(200))
 
@@ -22,4 +22,10 @@ class NotificationFitTest {
     }
 
     @Test fun noRoomForAnyLine() = assertEquals(NotificationFit(false, 0), fit(30))
+
+    @Test fun aTallerHeaderLabelCounts() {
+        // Largest text: the label's 36 dp line, not the 24 dp bell, sets the header row.
+        assertEquals(NotificationFit(true, 1), notificationFit(86.dp, 36.dp, 24.dp, 20.dp))
+        assertEquals(NotificationFit(false, 3), notificationFit(85.dp, 36.dp, 24.dp, 20.dp))
+    }
 }
