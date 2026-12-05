@@ -579,7 +579,7 @@ class CarSession(
         if (closed || micOpen || !pausedByMic) return@Runnable
         // An assistant placed a call (or one came in): playing now would be lost under the call,
         // and nothing would play again after it. Wait for it to end.
-        if (Calls.state(context) != android.telephony.TelephonyManager.CALL_STATE_IDLE) {
+        if (callOn()) {
             if (!micWaitsForCall) DiagLog.add("car audio: a call is on, playing again when it ends")
             micWaitsForCall = true
             main.postDelayed(micResume, CALL_RECHECK_MS)
@@ -593,6 +593,16 @@ class CarSession(
             DiagLog.add("car audio: the mic stayed closed, playing again")
             media.playPause()
         }
+    }
+    /**
+     * A call is on: the call state when the app may read it, and the audio mode either way, which
+     * also covers an app's voice call (WhatsApp, Meet) and the moment a hung-up call is still closing.
+     */
+    private fun callOn(): Boolean {
+        if (Calls.state(context) != android.telephony.TelephonyManager.CALL_STATE_IDLE) return true
+        val mode = audioManager?.mode ?: return false
+        return mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_IN_COMMUNICATION ||
+            mode == android.media.AudioManager.MODE_RINGTONE
     }
     /** [micResume] is waiting for a call to end (main), so the log says it once. */
     private var micWaitsForCall = false
@@ -1607,6 +1617,8 @@ class CarSession(
         pauseIfFeedingCar(media, feedingCar = audioOuts.containsKey(AudioStreamType.AUDIO_STREAM_MEDIA))
         main.removeCallbacks(focusCheck)
         main.removeCallbacks(videoFocusCheck)
+        main.removeCallbacks(micResume)
+        main.removeCallbacks(unhush)
         CarFocusVisibility.rotary = false // the next car may have no knob
         keys.clear()
         net.prototux.aare.notify.CarNotificationListener.sink = null
