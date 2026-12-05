@@ -787,7 +787,6 @@ internal const val BARS_THEME = "theme"
 /** [BARS_SPECTRUM], [BARS_THEME] or a saved colour ("#AARRGGBB"). */
 internal fun validBarColors(value: String): Boolean = value == BARS_SPECTRUM || value == BARS_THEME || decodeColor(value) != null
 
-/** Sets the channel [leafId]'s visualizer shows (see [DashNode.Leaf.channel]). */
 /** The most space a card can keep around itself in its slot (dp). */
 internal const val MAX_CARD_PAD = 48
 
@@ -813,6 +812,7 @@ internal fun setLeafPad(root: DashNode, leafId: String, padDp: Int): DashNode {
     return rewrite(root)
 }
 
+/** Sets the channel [leafId]'s visualizer shows (see [DashNode.Leaf.channel]). */
 internal fun setLeafChannel(root: DashNode, leafId: String, channel: Mix): DashNode {
     val current = root.findLeaf(leafId) ?: return root
     if (current.channel == channel) return root

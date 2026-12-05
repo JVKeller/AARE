@@ -107,11 +107,13 @@ internal val CARD_IMAGE_SHADE = Color.Black.copy(alpha = 0.55f)
 /**
  * What a card is tinted with: its own colour; else, over its own picture, [CARD_IMAGE_SHADE] (the
  * layout's colour is for the layout's picture, and an opaque one hid the card's picture); else
- * the layout's colour, or the shade when the layout's picture shows. [hasImage]: a picture shows.
+ * the layout's colour, or the shade when the layout's picture shows. [hasImage]: a picture shows;
+ * [ownImage]: the card names a picture of its own.
  */
 internal fun resolveCardTint(leafArgb: Int?, layoutArgb: Int?, ownImage: Boolean, hasImage: Boolean): Color? = when {
     leafArgb != null -> Color(leafArgb)
-    ownImage -> CARD_IMAGE_SHADE
+    ownImage && hasImage -> CARD_IMAGE_SHADE
+    ownImage -> layoutArgb?.let(::Color) // its picture is missing (not restored with the settings): as its neighbours
     layoutArgb != null -> Color(layoutArgb)
     hasImage -> CARD_IMAGE_SHADE
     else -> null

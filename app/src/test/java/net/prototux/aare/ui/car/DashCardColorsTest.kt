@@ -151,6 +151,9 @@ class DashCardColorsTest {
         assertEquals(androidx.compose.ui.graphics.Color(white), resolveCardTint(null, white, ownImage = false, hasImage = true))
         assertEquals(CARD_IMAGE_SHADE, resolveCardTint(null, null, ownImage = false, hasImage = true))
         assertEquals(null, resolveCardTint(null, null, ownImage = false, hasImage = false))
+        // Its own picture is missing (a restored layout): no shade over nothing, the layout's colour as its neighbours.
+        assertEquals(androidx.compose.ui.graphics.Color(white), resolveCardTint(null, white, ownImage = true, hasImage = false))
+        assertEquals(null, resolveCardTint(null, null, ownImage = true, hasImage = false))
     }
 
     @Test

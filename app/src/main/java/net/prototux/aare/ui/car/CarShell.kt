@@ -85,6 +85,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -718,8 +719,8 @@ internal fun Dashboard(
             geometry.leaves.forEachIndexed { i, (leaf, rect) ->
                 val n = seen.merge(leaf.cardId, 1, Int::plus)!!
                 key("${leaf.cardId}#$n") {
-                    // The card's own padding shrinks it inside its slot; the editor's veil keeps the slot.
-                    val card = rect.padded(leaf.padDp)
+                    // The card's own padding shrinks it inside its slot (smaller with the shelf's preview).
+                    val card = rect.padded((leaf.padDp * k).roundToInt())
                     val placed = DashRect(card.left + ox, card.top + oy, card.width, card.height)
                     Box(Modifier.snapTo(placed).morphFrom(placed, editor == null).editorDrag(editor, leaf.id)) {
                         val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
@@ -740,7 +741,7 @@ internal fun Dashboard(
                             if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = card.height < 140f)
                             else EmptyCard(leaf.cardId, Modifier.fillMaxSize())
                         }
-                        if (editor != null) EditorVeil(editor, leaf, i, rect, geometry)
+                        if (editor != null) EditorVeil(editor, leaf, i, card, geometry)
                     }
                 }
             }
@@ -887,7 +888,14 @@ private fun EmptyCard(cardId: String, modifier: Modifier) = Card(modifier, contr
  * knob (touch, D-pad) a clickable card keeps the usual focus ring and the rest can't take focus.
  */
 @Composable
-internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: Boolean = true, content: @Composable () -> Unit) {
+internal fun Card(
+    modifier: Modifier,
+    onClick: (() -> Unit)? = null,
+    controls: Boolean = true,
+    /** No inner ring takes over from the glow, so a thin one stays (a card that is one item, or has nothing to press). */
+    ringAfterGlow: Boolean = onClick != null || !controls,
+    content: @Composable () -> Unit,
+) {
     val r = LocalCarDimens.current.cardRadius
     // On the dashboard, the card's corners as set in its layout (the theme's unless changed).
     val shape = LocalCardShape.current ?: RoundedCornerShape(r)
@@ -900,11 +908,11 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
     val knob = !editing && CarFocusVisibility.rotary
     // The knob move that landed on this card, -1 while the focus is elsewhere.
     var landedOn by remember { mutableIntStateOf(-1) }
-    // The knob stays on the card itself: nothing inside takes a ring after the glow.
-    val solo = onClick != null || !controls
+    // Read when the glow ends: a card gaining or losing its items doesn't glow again.
+    val solo by rememberUpdatedState(ringAfterGlow)
     // 1: glowing, 2: the thin ring after it (solo cards), 0: neither.
     var stage by remember { mutableIntStateOf(0) }
-    LaunchedEffect(landedOn, solo) {
+    LaunchedEffect(landedOn) {
         if (landedOn < 0) { stage = 0; return@LaunchedEffect }
         stage = 1
         delay(CARD_GLOW_MS)
@@ -915,7 +923,7 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
     }
     val knobHere = knob && CarFocusVisibility.keyInput && CarFocusVisibility.knobMoves == landedOn
     val glowing = knobHere && stage == 1
-    val ringing = knobHere && stage == 2
+    val ringing = knobHere && ringAfterGlow && stage == 2
     val glow by animateFloatAsState(if (glowing) 1f else 0f, tween(if (glowing) 120 else 350), label = "cardGlow")
     val ring by animateFloatAsState(if (ringing) 1f else 0f, tween(if (ringing) 350 else 600), label = "cardRing")
     val color = MaterialTheme.colorScheme.primary
@@ -962,7 +970,8 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
 private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable (CarAppEntry, Modifier) -> Unit, modifier: Modifier) {
     val nav = state.app(state.activeNavAppId)
     val guidance = state.phoneGuidance
-    Card(modifier) {
+    // The hosted map's own overlay shows no ring with a knob, so the card keeps the thin one.
+    Card(modifier, ringAfterGlow = guidance != null || nav?.kind != CarAppKind.STANDALONE) {
         if (guidance != null) {
             GuidanceCard(guidance)
         } else if (nav != null && nav.kind == CarAppKind.STANDALONE) {
