@@ -7,8 +7,10 @@ import net.prototux.aare.ui.car.HeadUnitKey
 import net.prototux.aare.ui.car.HeadUnitLayouts
 import net.prototux.aare.ui.car.NamedDashLayout
 import net.prototux.aare.ui.car.SplitAxis
+import net.prototux.aare.ui.car.findLeaf
 import net.prototux.aare.ui.car.layoutGeometry
 import net.prototux.aare.ui.car.opacityOf
+import net.prototux.aare.ui.car.setLeafColor
 import net.prototux.aare.ui.car.setLeafImage
 import net.prototux.aare.ui.car.withOpacity
 import org.junit.Assert.assertEquals
@@ -252,5 +254,34 @@ class DashLayoutPhoneEditorTest {
         val (restoredTree, _) = stack.pop()
         val afterUndo = commitPhoneEdit(afterRemove, hu, "l1", restoredTree!!) { "Layout $it" }.store
         assertEquals(setOf(picId, layoutPicId), afterUndo.imageIds())
+    }
+
+    @Test
+    fun applyCardPictureLowersOpaqueOwnColorTo55AndLeavesTranslucentOrNullAlone() {
+        val picId = "11111111-1111-1111-1111-111111111111"
+        val blue = 0xFF1F3A5F.toInt()
+
+        // Fully opaque own colour -> lowered to 55 % so the picture shows through.
+        val opaqueCard = setLeafColor(mediaLeaf, mediaLeaf.id, blue)
+        val tinted = applyCardPicture(opaqueCard, mediaLeaf.id, picId).findLeaf(mediaLeaf.id)!!
+        assertEquals(picId, tinted.imageId)
+        assertEquals(withOpacity(blue, PICTURE_TINT_OPACITY), tinted.colorArgb)
+        assertEquals(55, opacityOf(tinted.colorArgb!!))
+
+        // Already translucent own colour -> opacity preserved.
+        val translucentCard = setLeafColor(mediaLeaf, mediaLeaf.id, withOpacity(blue, 40))
+        val kept = applyCardPicture(translucentCard, mediaLeaf.id, picId).findLeaf(mediaLeaf.id)!!
+        assertEquals(picId, kept.imageId)
+        assertEquals(40, opacityOf(kept.colorArgb!!))
+
+        // No own colour -> stays null (car uses CARD_IMAGE_SHADE).
+        val plain = applyCardPicture(mediaLeaf, mediaLeaf.id, picId).findLeaf(mediaLeaf.id)!!
+        assertEquals(picId, plain.imageId)
+        assertNull(plain.colorArgb)
+
+        // Invalid picture id -> ignored without altering the card's colour.
+        val rejected = applyCardPicture(opaqueCard, mediaLeaf.id, "../bad").findLeaf(mediaLeaf.id)!!
+        assertNull(rejected.imageId)
+        assertEquals(blue, rejected.colorArgb)
     }
 }

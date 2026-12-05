@@ -139,4 +139,41 @@ class DashCardColorsTest {
         assertSame(coloured, setLeafBarColors(coloured, "l", "purple"))
         assertNull(setLeafBarColors(coloured, "l", null).findLeaf("l")!!.barColors)
     }
+
+    @Test
+    fun aCardsOwnPictureIgnoresTheLayoutsColour() {
+        val white = 0xFFFFFFFF.toInt()
+        val red = 0x80FF0000.toInt()
+        // The bug: the layout's opaque white covered a card's own picture.
+        assertEquals(CARD_IMAGE_SHADE, resolveCardTint(null, white, ownImage = true, hasImage = true))
+        assertEquals(androidx.compose.ui.graphics.Color(red), resolveCardTint(red, white, ownImage = true, hasImage = true))
+        // The layout's picture takes the layout's colour, or the shade.
+        assertEquals(androidx.compose.ui.graphics.Color(white), resolveCardTint(null, white, ownImage = false, hasImage = true))
+        assertEquals(CARD_IMAGE_SHADE, resolveCardTint(null, null, ownImage = false, hasImage = true))
+        assertEquals(null, resolveCardTint(null, null, ownImage = false, hasImage = false))
+        // Its own picture is missing (a restored layout): no shade over nothing, the layout's colour as its neighbours.
+        assertEquals(androidx.compose.ui.graphics.Color(white), resolveCardTint(null, white, ownImage = true, hasImage = false))
+        assertEquals(null, resolveCardTint(null, null, ownImage = true, hasImage = false))
+    }
+
+    @Test
+    fun aCardKeepsItsPadding() {
+        val padded = setLeafPad(tree, "clock", 12)
+        val back = DashLayoutStore.fromJson(DashLayoutStore().saveLayout(car, NamedDashLayout("p", "P", padded), activate = true).toJson())
+            .forHeadUnit(car).layouts.single().root
+        assertEquals(12, back.findLeaf("clock")!!.padDp)
+        assertEquals(MAX_CARD_PAD, setLeafPad(tree, "clock", 500).findLeaf("clock")!!.padDp)
+        assertEquals(0, setLeafPad(tree, "clock", -3).findLeaf("clock")!!.padDp)
+        assertSame(padded, setLeafPad(padded, "clock", 12))
+        // None isn't written.
+        assertFalse(DashLayoutStore().saveLayout(car, NamedDashLayout("q", "Q", tree), activate = true).toJson().contains("\"pad\""))
+    }
+
+    @Test
+    fun paddingShrinksTheCardInItsSlot() {
+        assertEquals(DashRect(110f, 60f, 180f, 80f), DashRect(100f, 50f, 200f, 100f).padded(10))
+        // A small slot keeps at least half its shorter side for the card.
+        assertEquals(DashRect(15f, 15f, 70f, 30f), DashRect(0f, 0f, 100f, 60f).padded(40))
+        assertEquals(DashRect(0f, 0f, 100f, 60f), DashRect(0f, 0f, 100f, 60f).padded(0))
+    }
 }

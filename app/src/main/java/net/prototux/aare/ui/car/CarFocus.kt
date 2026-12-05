@@ -119,6 +119,8 @@ internal val LocalCardGlowing = compositionLocalOf { false }
 
 /** How long a dashboard card glows when the knob lands on it, before the item ring takes over. */
 internal const val CARD_GLOW_MS = 1000L
+/** How long a card with no inner ring keeps a thin ring after its glow, to show where the knob is. */
+internal const val CARD_RING_MS = 10_000L
 
 /**
  * The knob-friendly way to make a car-screen value adjustable, for what a touch changes with a

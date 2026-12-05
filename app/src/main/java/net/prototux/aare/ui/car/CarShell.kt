@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -740,7 +741,9 @@ internal fun Dashboard(
                         cardFocus[cardKey] = slotFocus
                         onDispose { if (cardFocus[cardKey] === slotFocus) cardFocus.remove(cardKey) }
                     }
-                    val placed = DashRect(rect.left + ox, rect.top + oy, rect.width, rect.height)
+                    // The card's own padding shrinks it inside its slot (smaller with the shelf's preview).
+                    val card = rect.padded((leaf.padDp * k).roundToInt())
+                    val placed = DashRect(card.left + ox, card.top + oy, card.width, card.height)
                     Box(
                         Modifier.snapTo(placed)
                             .focusRequester(slotFocus)
@@ -750,22 +753,23 @@ internal fun Dashboard(
                         val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
                         val takesColor = cardTakesColor(leaf.cardId)
                         val image = rememberCardImage(resolveCardImage(leaf.imageId, layoutImage)?.takeIf { takesColor })
-                        val color = resolveCardColor(leaf.colorArgb, layoutColor)?.takeIf { takesColor }?.let(::Color)
+                        val color = if (!takesColor) null else
+                            resolveCardTint(leaf.colorArgb, layoutColor, ownImage = leaf.imageId?.let(::validCardImageId) == true, hasImage = image != null)
                         CompositionLocalProvider(LocalDashEditing provides (editor != null),
                             LocalDashPreviewing provides previewing,
                             LocalCardShape provides cardShape(corner, themeRadius),
                             // A picture is shaded by the card's colour, or enough for its text to read.
-                            LocalCardColor provides (color ?: if (image != null) CARD_IMAGE_SHADE else null),
+                            LocalCardColor provides color,
                             LocalCardImage provides image,
                             LocalCardChannel provides leaf.channel,
                             LocalCardBars provides leaf.barColors,
                             LocalCardArt provides (leaf.showArt && cardTakesArt(leaf.cardId)),
-                            LocalCardInset provides cardInsets(corner, rect.width, rect.height)) {
+                            LocalCardInset provides cardInsets(corner, card.width, card.height)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
-                            if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = rect.height < 140f)
+                            if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = card.height < 140f)
                             else EmptyCard(leaf.cardId, Modifier.fillMaxSize())
                         }
-                        if (editor != null) EditorVeil(editor, leaf, i, rect, geometry)
+                        if (editor != null) EditorVeil(editor, leaf, i, card, geometry)
                     }
                 }
             }
@@ -916,11 +920,19 @@ internal const val CARD_GLOW_FILL_ALPHA = 0.10f
  * the next card. With a knob, the card the knob lands on glows for [CARD_GLOW_MS], then the ring
  * of the item it's on inside takes over (the next turn or tilt ends the glow at once); a card that
  * is one item (a tap opens an app) or has nothing to press ([controls] false: clock, weather...)
- * shows only the glow, so it never keeps an outline after the knob has looked at it. Without a
+ * has no inner ring, so its glow settles to a thin ring for [CARD_RING_MS] to show where the knob
+ * is, then goes. Without a
  * knob (touch, D-pad) a clickable card keeps the usual focus ring and the rest can't take focus.
  */
 @Composable
-internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: Boolean = true, content: @Composable () -> Unit) {
+internal fun Card(
+    modifier: Modifier,
+    onClick: (() -> Unit)? = null,
+    controls: Boolean = true,
+    /** No inner ring takes over from the glow, so a thin one stays (a card that is one item, or has nothing to press). */
+    ringAfterGlow: Boolean = onClick != null || !controls,
+    content: @Composable () -> Unit,
+) {
     val r = LocalCarDimens.current.cardRadius
     // On the dashboard, the card's corners as set in its layout (the theme's unless changed).
     val shape = LocalCardShape.current ?: RoundedCornerShape(r)
@@ -935,13 +947,24 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
     val hideFocus = previewing && CarFocusVisibility.rotary
     // The knob move that landed on this card, -1 while the focus is elsewhere.
     var landedOn by remember { mutableIntStateOf(-1) }
-    var fresh by remember { mutableStateOf(false) }
+    // Read when the glow ends: a card gaining or losing its items doesn't glow again.
+    val solo by rememberUpdatedState(ringAfterGlow)
+    // 1: glowing, 2: the thin ring after it (solo cards), 0: neither. Never while the shelf previews.
+    var stage by remember { mutableIntStateOf(0) }
     LaunchedEffect(landedOn, previewing) {
-        fresh = !previewing && landedOn >= 0
-        if (fresh) { delay(CARD_GLOW_MS); fresh = false }
+        if (previewing || landedOn < 0) { stage = 0; return@LaunchedEffect }
+        stage = 1
+        delay(CARD_GLOW_MS)
+        if (!solo) { stage = 0; return@LaunchedEffect }
+        stage = 2
+        delay(CARD_RING_MS)
+        stage = 0
     }
-    val glowing = knob && !previewing && fresh && CarFocusVisibility.keyInput && CarFocusVisibility.knobMoves == landedOn
+    val knobHere = knob && !previewing && CarFocusVisibility.keyInput && CarFocusVisibility.knobMoves == landedOn
+    val glowing = knobHere && stage == 1
+    val ringing = knobHere && ringAfterGlow && stage == 2
     val glow by animateFloatAsState(if (glowing) 1f else 0f, tween(if (glowing) 120 else 350), label = "cardGlow")
+    val ring by animateFloatAsState(if (ringing) 1f else 0f, tween(if (ringing) 350 else 600), label = "cardRing")
     val color = MaterialTheme.colorScheme.primary
     CompositionLocalProvider(LocalCardGlowing provides (glowing || hideFocus)) {
         Box(
@@ -960,6 +983,10 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                         drawOutline(outline, color.copy(alpha = CARD_GLOW_FILL_ALPHA * glow))
                         // Half of the stroke is clipped off: CARD_GLOW_WIDTH visible inside the card's edge.
                         drawOutline(outline, color.copy(alpha = glow), style = Stroke((CARD_GLOW_WIDTH * 2).toPx()))
+                    }
+                    if (ring > 0f) {
+                        // 1 dp inside the edge (half the stroke is clipped off).
+                        drawOutline(shape.createOutline(size, layoutDirection, this), color.copy(alpha = ring), style = Stroke(2.dp.toPx()))
                     }
                 }
                 .carClickable(shape, highlight = !knob, onClick = onClick)
@@ -982,7 +1009,8 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
 private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable (CarAppEntry, Modifier) -> Unit, modifier: Modifier) {
     val nav = state.app(state.activeNavAppId)
     val guidance = state.phoneGuidance
-    Card(modifier) {
+    // The hosted map's own overlay shows no ring with a knob, so the card keeps the thin one.
+    Card(modifier, ringAfterGlow = guidance != null || nav?.kind != CarAppKind.STANDALONE) {
         if (guidance != null) {
             GuidanceCard(guidance)
         } else if (nav != null && nav.kind == CarAppKind.STANDALONE) {

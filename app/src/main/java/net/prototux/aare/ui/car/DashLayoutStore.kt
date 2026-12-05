@@ -447,6 +447,7 @@ internal data class DashLayoutStore(
                 .apply { node.imageId?.let { put("img", it) } }
                 .apply { when (node.channel) { Mix.LEFT -> put("ch", "l"); Mix.RIGHT -> put("ch", "r"); Mix.MONO -> Unit } }
                 .apply { node.barColors?.let { put("bars", it) } }
+                .apply { if (node.padDp > 0) put("pad", node.padDp) }
             is DashNode.Split -> {
                 val weights = JSONArray()
                 for (w in node.weights) {
@@ -481,7 +482,8 @@ internal data class DashLayoutStore(
                     DashNode.Leaf(id = id, cardId = cardId, hideWhenEmpty = hide, cornerDp = corner, colorArgb = decodeColor(obj.opt("bg")),
                         showArt = obj.optInt("art", 0) != 0, imageId = obj.optNonBlankString("img")?.takeIf(::validCardImageId),
                         channel = when (obj.optString("ch")) { "l" -> Mix.LEFT; "r" -> Mix.RIGHT; else -> Mix.MONO },
-                        barColors = obj.optNonBlankString("bars")?.takeIf(::validBarColors))
+                        barColors = obj.optNonBlankString("bars")?.takeIf(::validBarColors),
+                        padDp = clampCardPad(obj.optInt("pad", 0)))
                 }
                 "h", "v" -> {
                     val axis = if (obj.optString("t") == "h") SplitAxis.HORIZONTAL else SplitAxis.VERTICAL
