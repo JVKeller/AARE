@@ -880,7 +880,8 @@ private fun EmptyCard(cardId: String, modifier: Modifier) = Card(modifier, contr
  * the next card. With a knob, the card the knob lands on glows for [CARD_GLOW_MS], then the ring
  * of the item it's on inside takes over (the next turn or tilt ends the glow at once); a card that
  * is one item (a tap opens an app) or has nothing to press ([controls] false: clock, weather...)
- * shows only the glow, so it never keeps an outline after the knob has looked at it. Without a
+ * has no inner ring, so its glow settles to a thin ring for [CARD_RING_MS] to show where the knob
+ * is, then goes. Without a
  * knob (touch, D-pad) a clickable card keeps the usual focus ring and the rest can't take focus.
  */
 @Composable
@@ -897,13 +898,24 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
     val knob = !editing && CarFocusVisibility.rotary
     // The knob move that landed on this card, -1 while the focus is elsewhere.
     var landedOn by remember { mutableIntStateOf(-1) }
-    var fresh by remember { mutableStateOf(false) }
-    LaunchedEffect(landedOn) {
-        fresh = landedOn >= 0
-        if (fresh) { delay(CARD_GLOW_MS); fresh = false }
+    // The knob stays on the card itself: nothing inside takes a ring after the glow.
+    val solo = onClick != null || !controls
+    // 1: glowing, 2: the thin ring after it (solo cards), 0: neither.
+    var stage by remember { mutableIntStateOf(0) }
+    LaunchedEffect(landedOn, solo) {
+        if (landedOn < 0) { stage = 0; return@LaunchedEffect }
+        stage = 1
+        delay(CARD_GLOW_MS)
+        if (!solo) { stage = 0; return@LaunchedEffect }
+        stage = 2
+        delay(CARD_RING_MS)
+        stage = 0
     }
-    val glowing = knob && fresh && CarFocusVisibility.keyInput && CarFocusVisibility.knobMoves == landedOn
+    val knobHere = knob && CarFocusVisibility.keyInput && CarFocusVisibility.knobMoves == landedOn
+    val glowing = knobHere && stage == 1
+    val ringing = knobHere && stage == 2
     val glow by animateFloatAsState(if (glowing) 1f else 0f, tween(if (glowing) 120 else 350), label = "cardGlow")
+    val ring by animateFloatAsState(if (ringing) 1f else 0f, tween(if (ringing) 350 else 600), label = "cardRing")
     val color = MaterialTheme.colorScheme.primary
     CompositionLocalProvider(LocalCardGlowing provides glowing) {
         Box(
@@ -922,6 +934,10 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                         drawOutline(outline, color.copy(alpha = 0.14f * glow))
                         // Half of the stroke is clipped off: 4 dp inside the card's edge.
                         drawOutline(outline, color.copy(alpha = glow), style = Stroke(8.dp.toPx()))
+                    }
+                    if (ring > 0f) {
+                        // 1 dp inside the edge (half the stroke is clipped off).
+                        drawOutline(shape.createOutline(size, layoutDirection, this), color.copy(alpha = ring), style = Stroke(2.dp.toPx()))
                     }
                 }
                 .carClickable(shape, highlight = !knob, onClick = onClick)
