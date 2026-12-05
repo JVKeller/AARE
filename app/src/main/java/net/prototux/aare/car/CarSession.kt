@@ -558,6 +558,7 @@ class CarSession(
         if (open == micOpen) return
         micOpen = open
         main.removeCallbacks(micResume)
+        micWaitsForCall = false
         if (open) {
             if (media.playback.value?.playing == true) {
                 pausedByMic = true
@@ -574,8 +575,17 @@ class CarSession(
             main.postDelayed(micResume, MIC_RESUME_DELAY_MS)
         }
     }
-    private val micResume = Runnable {
+    private val micResume: Runnable = Runnable {
         if (closed || micOpen || !pausedByMic) return@Runnable
+        // An assistant placed a call (or one came in): playing now would be lost under the call,
+        // and nothing would play again after it. Wait for it to end.
+        if (Calls.state(context) != android.telephony.TelephonyManager.CALL_STATE_IDLE) {
+            if (!micWaitsForCall) DiagLog.add("car audio: a call is on, playing again when it ends")
+            micWaitsForCall = true
+            main.postDelayed(micResume, CALL_RECHECK_MS)
+            return@Runnable
+        }
+        micWaitsForCall = false
         pausedByMic = false
         hushMedia = false
         // Paused by the car as well: its gain resumes.
@@ -584,6 +594,8 @@ class CarSession(
             media.playPause()
         }
     }
+    /** [micResume] is waiting for a call to end (main), so the log says it once. */
+    private var micWaitsForCall = false
     /** [pausedByCar] by the car keeping only navigation voice (main thread). */
     private var pausedForGuidance = false
 
@@ -1663,6 +1675,8 @@ class CarSession(
         private const val VIDEO_FOCUS_RETRY_MS = 3_000L
         /** Wait after the phone's mic closes before playing again: Claude reopens it within ~4 s. */
         private const val MIC_RESUME_DELAY_MS = 2_500L
+        /** How often a mic resume held for a call checks whether the call has ended. */
+        private const val CALL_RECHECK_MS = 2_000L
         /** How long the car's sound stays faded out after a mic opens (see micChanged). */
         private const val HUSH_MS = 1_500L
         /** The keys that start, stop or skip media, which [onKey] ignores until there is a car screen. */
