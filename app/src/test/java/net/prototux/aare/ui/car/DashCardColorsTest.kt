@@ -139,4 +139,17 @@ class DashCardColorsTest {
         assertSame(coloured, setLeafBarColors(coloured, "l", "purple"))
         assertNull(setLeafBarColors(coloured, "l", null).findLeaf("l")!!.barColors)
     }
+
+    @Test
+    fun aCardsOwnPictureIgnoresTheLayoutsColour() {
+        val white = 0xFFFFFFFF.toInt()
+        val red = 0x80FF0000.toInt()
+        // The bug: the layout's opaque white covered a card's own picture.
+        assertEquals(CARD_IMAGE_SHADE, resolveCardTint(null, white, ownImage = true, hasImage = true))
+        assertEquals(androidx.compose.ui.graphics.Color(red), resolveCardTint(red, white, ownImage = true, hasImage = true))
+        // The layout's picture takes the layout's colour, or the shade.
+        assertEquals(androidx.compose.ui.graphics.Color(white), resolveCardTint(null, white, ownImage = false, hasImage = true))
+        assertEquals(CARD_IMAGE_SHADE, resolveCardTint(null, null, ownImage = false, hasImage = true))
+        assertEquals(null, resolveCardTint(null, null, ownImage = false, hasImage = false))
+    }
 }

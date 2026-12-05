@@ -104,6 +104,19 @@ internal val LocalCardImage = staticCompositionLocalOf<ImageBitmap?> { null }
 /** Over a picture with no colour of its own: dark enough for the card's light text to read. */
 internal val CARD_IMAGE_SHADE = Color.Black.copy(alpha = 0.55f)
 
+/**
+ * What a card is tinted with: its own colour; else, over its own picture, [CARD_IMAGE_SHADE] (the
+ * layout's colour is for the layout's picture, and an opaque one hid the card's picture); else
+ * the layout's colour, or the shade when the layout's picture shows. [hasImage]: a picture shows.
+ */
+internal fun resolveCardTint(leafArgb: Int?, layoutArgb: Int?, ownImage: Boolean, hasImage: Boolean): Color? = when {
+    leafArgb != null -> Color(leafArgb)
+    ownImage -> CARD_IMAGE_SHADE
+    layoutArgb != null -> Color(layoutArgb)
+    hasImage -> CARD_IMAGE_SHADE
+    else -> null
+}
+
 /** Picture ids are made by [CardImages]: a UUID, so nothing from a backup or a layout file can point outside its folder. */
 internal fun validCardImageId(id: String): Boolean = runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)
 

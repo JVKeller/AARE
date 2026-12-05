@@ -723,11 +723,12 @@ internal fun Dashboard(
                         val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
                         val takesColor = cardTakesColor(leaf.cardId)
                         val image = rememberCardImage(resolveCardImage(leaf.imageId, layoutImage)?.takeIf { takesColor })
-                        val color = resolveCardColor(leaf.colorArgb, layoutColor)?.takeIf { takesColor }?.let(::Color)
+                        val color = if (!takesColor) null else
+                            resolveCardTint(leaf.colorArgb, layoutColor, ownImage = leaf.imageId?.let(::validCardImageId) == true, hasImage = image != null)
                         CompositionLocalProvider(LocalDashEditing provides (editor != null),
                             LocalCardShape provides cardShape(corner, themeRadius),
                             // A picture is shaded by the card's colour, or enough for its text to read.
-                            LocalCardColor provides (color ?: if (image != null) CARD_IMAGE_SHADE else null),
+                            LocalCardColor provides color,
                             LocalCardImage provides image,
                             LocalCardChannel provides leaf.channel,
                             LocalCardBars provides leaf.barColors,

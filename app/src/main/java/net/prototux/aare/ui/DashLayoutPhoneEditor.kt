@@ -22,7 +22,8 @@ import net.prototux.aare.ui.car.cardInset
 import net.prototux.aare.ui.car.opacityOf
 import net.prototux.aare.ui.car.readableOn
 import net.prototux.aare.ui.car.rememberCardImage
-import net.prototux.aare.ui.car.resolveCardColor
+import net.prototux.aare.ui.car.resolveCardTint
+import net.prototux.aare.ui.car.validCardImageId
 import net.prototux.aare.ui.car.resolveCardCorner
 import net.prototux.aare.ui.car.resolveCardImage
 import net.prototux.aare.ui.car.setLeafColor
@@ -1508,11 +1509,9 @@ private fun PhoneLayoutCanvas(
                 val isDropTarget = hoverLeafId == leaf.id || dropHint?.first == leaf.id
                 val takesColor = cardTakesColor(leaf.cardId)
                 val ownImage = rememberCardImage(resolveCardImage(leaf.imageId, layoutImageId)?.takeIf { takesColor })
-                val resolvedColor = resolveCardColor(leaf.colorArgb, layoutColorArgb)
-                    ?.takeIf { takesColor }
-                    ?.let(::Color)
-                // Over a picture with no colour set, match the car's CARD_IMAGE_SHADE so text reads.
-                val ownColor = resolvedColor ?: if (ownImage != null) CARD_IMAGE_SHADE else null
+                // As the car: see resolveCardTint.
+                val ownColor = if (!takesColor) null else
+                    resolveCardTint(leaf.colorArgb, layoutColorArgb, ownImage = leaf.imageId?.let(::validCardImageId) == true, hasImage = ownImage != null)
                 val ownText = if (!isDragging && !isDropTarget) ownColor?.let(::readableOn) else null
                 val picture = ownImage?.takeIf { !isDragging && !isDropTarget }
                 val containerColor = when {
