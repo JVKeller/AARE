@@ -4,6 +4,9 @@ import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.WindowManager
 import android.util.DisplayMetrics
+import kotlin.math.roundToInt
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -18,10 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -59,6 +60,11 @@ class CarPreviewActivity : ComponentActivity() {
     private lateinit var runtime: CarRuntime
     private val mic = MicRouter({ null }, {})
 
+    /** The car screen is running (after the pick, when there is one to make). */
+    private var started by mutableStateOf(false)
+    /** The car it previews as; null: the phone's own screen. */
+    private var car by mutableStateOf<HeadUnitKey?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -67,29 +73,21 @@ class CarPreviewActivity : ComponentActivity() {
         val settings = Settings(this)
         runtime = CarRuntime(this, lifecycleScope, settings, MediaHub(this, lifecycleScope), primary = false)
         runtime.ui.preview = true
-        val dm = resources.displayMetrics
-        runtime.densityDpi = dm.densityDpi
-        runtime.screenWidthDp = (dm.widthPixels / dm.density).toInt()
-        runtime.screenHeightDp = (dm.heightPixels / dm.density).toInt()
         runtime.microphone = { sink, stopped -> mic.open(sink, stopped) }
         val cars = DashLayoutStore.fromJson(settings.dashboardLayouts).knownHeadUnits()
-        runtime.start()
+        // No car known: the phone's own size, as before. One: that car. Several: ask first, so
+        // nothing (a hosted map) starts at a size it then has to leave.
+        if (cars.size <= 1) begin(cars.singleOrNull())
         setContent {
-            // No car known: the phone's own size, as before. One: that car. Several: ask.
-            var car by remember { mutableStateOf(cars.singleOrNull()) }
-            var asking by remember { mutableStateOf(cars.size > 1) }
-            LaunchedEffect(car) { car?.let(::actAs) }
             Box(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding(), contentAlignment = Alignment.Center) {
                 val target = car
-                if (target == null) {
-                    runtime.Root(Modifier.fillMaxSize())
-                } else {
-                    CarSized(target) { runtime.Root(it) }
-                }
+                if (!started) Unit
+                else if (target == null) runtime.Root(Modifier.fillMaxSize())
+                else CarSized(target) { runtime.Root(it) }
             }
-            if (asking) {
+            if (!started) {
                 PhoneTheme(dark = isSystemInDarkTheme()) {
-                    PreviewAsDialog(cars, onPick = { car = it; asking = false }, onPhone = { asking = false })
+                    PreviewAsDialog(cars, onPick = ::begin, onPhone = { begin(null) })
                 }
             }
         }
@@ -97,23 +95,36 @@ class CarPreviewActivity : ComponentActivity() {
         // is no longer called. Back walks the car screen back to the dashboard, then leaves.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (runtime.ui.screen == CarScreen.Dashboard) finish() else runtime.back()
+                if (!started || runtime.backAtHome) finish() else runtime.back()
             }
         })
     }
 
-    /** The car screen takes [car]'s name and size, so its layouts and sizes apply. */
-    private fun actAs(car: HeadUnitKey) {
-        runtime.ui.headUnitName = car.headUnitName
-        runtime.screenWidthDp = car.widthDp
-        runtime.screenHeightDp = car.heightDp
-        // Hosted apps draw at the car's usual density; the whole screen is scaled down after.
-        runtime.densityDpi = DisplayMetrics.DENSITY_DEFAULT
+    /** Starts the car screen as [car] (its name and size, so its layouts apply), or as the phone. */
+    private fun begin(car: HeadUnitKey?) {
+        if (started) return
+        this.car = car
+        val dm = resources.displayMetrics
+        if (car == null) {
+            runtime.densityDpi = dm.densityDpi
+            runtime.screenWidthDp = (dm.widthPixels / dm.density).toInt()
+            runtime.screenHeightDp = (dm.heightPixels / dm.density).toInt()
+        } else {
+            runtime.ui.headUnitName = car.headUnitName
+            runtime.screenWidthDp = car.widthDp
+            runtime.screenHeightDp = car.heightDp
+            runtime.ui.screenWidthDp = car.widthDp
+            runtime.ui.screenHeightDp = car.heightDp
+            // Hosted apps get the density they're drawn at: the car's dp over the pixels it fits in.
+            runtime.densityDpi = previewDpi(dm.widthPixels, dm.heightPixels, car.widthDp, car.heightDp)
+        }
+        runtime.start()
+        started = true
     }
 
     override fun onDestroy() {
         mic.shutdown()
-        runtime.stop()
+        if (started) runtime.stop()
         super.onDestroy()
     }
 }
@@ -133,6 +144,12 @@ private fun CarSized(car: HeadUnitKey, content: @Composable (Modifier) -> Unit) 
     }
 }
 
+/** The density a [carW] x [carH] dp screen has when fitted into [wPx] x [hPx] pixels (at least 120). */
+internal fun previewDpi(wPx: Int, hPx: Int, carW: Int, carH: Int): Int {
+    if (carW <= 0 || carH <= 0 || wPx <= 0 || hPx <= 0) return DisplayMetrics.DENSITY_DEFAULT
+    return (minOf(wPx.toFloat() / carW, hPx.toFloat() / carH) * DisplayMetrics.DENSITY_DEFAULT).roundToInt().coerceAtLeast(120)
+}
+
 /** How much smaller (or larger) a [carW] x [carH] dp screen draws to fit [availW] x [availH] dp. */
 internal fun previewScale(availW: Float, availH: Float, carW: Int, carH: Int): Float =
     if (carW <= 0 || carH <= 0 || availW <= 0f || availH <= 0f) 1f else minOf(availW / carW, availH / carH)
@@ -143,7 +160,7 @@ private fun PreviewAsDialog(cars: List<HeadUnitKey>, onPick: (HeadUnitKey) -> Un
         onDismissRequest = onPhone,
         title = { Text(stringResource(R.string.car_preview_as_title)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (car in cars) {
                     Text(stringResource(R.string.car_preview_as_car, car.headUnitName.trim(), car.widthDp, car.heightDp),
                         Modifier.fillMaxWidth().clickable { onPick(car) }.padding(vertical = 14.dp), style = MaterialTheme.typography.bodyLarge)
