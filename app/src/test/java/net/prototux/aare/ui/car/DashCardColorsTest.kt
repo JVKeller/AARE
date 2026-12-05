@@ -152,4 +152,25 @@ class DashCardColorsTest {
         assertEquals(CARD_IMAGE_SHADE, resolveCardTint(null, null, ownImage = false, hasImage = true))
         assertEquals(null, resolveCardTint(null, null, ownImage = false, hasImage = false))
     }
+
+    @Test
+    fun aCardKeepsItsPadding() {
+        val padded = setLeafPad(tree, "clock", 12)
+        val back = DashLayoutStore.fromJson(DashLayoutStore().saveLayout(car, NamedDashLayout("p", "P", padded), activate = true).toJson())
+            .forHeadUnit(car).layouts.single().root
+        assertEquals(12, back.findLeaf("clock")!!.padDp)
+        assertEquals(MAX_CARD_PAD, setLeafPad(tree, "clock", 500).findLeaf("clock")!!.padDp)
+        assertEquals(0, setLeafPad(tree, "clock", -3).findLeaf("clock")!!.padDp)
+        assertSame(padded, setLeafPad(padded, "clock", 12))
+        // None isn't written.
+        assertFalse(DashLayoutStore().saveLayout(car, NamedDashLayout("q", "Q", tree), activate = true).toJson().contains("\"pad\""))
+    }
+
+    @Test
+    fun paddingShrinksTheCardInItsSlot() {
+        assertEquals(DashRect(110f, 60f, 180f, 80f), DashRect(100f, 50f, 200f, 100f).padded(10))
+        // A small slot keeps at least half its shorter side for the card.
+        assertEquals(DashRect(15f, 15f, 70f, 30f), DashRect(0f, 0f, 100f, 60f).padded(40))
+        assertEquals(DashRect(0f, 0f, 100f, 60f), DashRect(0f, 0f, 100f, 60f).padded(0))
+    }
 }

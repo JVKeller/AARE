@@ -62,6 +62,8 @@ internal sealed interface DashNode {
         val channel: Mix = Mix.MONO,
         /** The visualizer card's bar colours: [BARS_SPECTRUM], [BARS_THEME], or "#AARRGGBB"; null: the app's setting. */
         val barColors: String? = null,
+        /** Space around the card inside its slot, so one card can stand apart (dp, 0..[MAX_CARD_PAD]). */
+        val padDp: Int = 0,
     ) : DashNode {
         init {
             require(id.isNotBlank()) { "Leaf id must not be blank" }
@@ -786,6 +788,31 @@ internal const val BARS_THEME = "theme"
 internal fun validBarColors(value: String): Boolean = value == BARS_SPECTRUM || value == BARS_THEME || decodeColor(value) != null
 
 /** Sets the channel [leafId]'s visualizer shows (see [DashNode.Leaf.channel]). */
+/** The most space a card can keep around itself in its slot (dp). */
+internal const val MAX_CARD_PAD = 48
+
+internal fun clampCardPad(dp: Int): Int = dp.coerceIn(0, MAX_CARD_PAD)
+
+/**
+ * A slot shrunk by the card's [padDp]; never below half the slot's shorter side, so a small slot
+ * keeps a card.
+ */
+internal fun DashRect.padded(padDp: Int): DashRect {
+    val p = minOf(clampCardPad(padDp).toFloat(), minOf(width, height) / 4f).coerceAtLeast(0f)
+    return DashRect(left + p, top + p, width - 2 * p, height - 2 * p)
+}
+
+internal fun setLeafPad(root: DashNode, leafId: String, padDp: Int): DashNode {
+    val pad = clampCardPad(padDp)
+    val current = root.findLeaf(leafId) ?: return root
+    if (current.padDp == pad) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(padDp = pad) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
+}
+
 internal fun setLeafChannel(root: DashNode, leafId: String, channel: Mix): DashNode {
     val current = root.findLeaf(leafId) ?: return root
     if (current.channel == channel) return root

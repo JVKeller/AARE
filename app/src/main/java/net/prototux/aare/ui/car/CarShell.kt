@@ -718,7 +718,9 @@ internal fun Dashboard(
             geometry.leaves.forEachIndexed { i, (leaf, rect) ->
                 val n = seen.merge(leaf.cardId, 1, Int::plus)!!
                 key("${leaf.cardId}#$n") {
-                    val placed = DashRect(rect.left + ox, rect.top + oy, rect.width, rect.height)
+                    // The card's own padding shrinks it inside its slot; the editor's veil keeps the slot.
+                    val card = rect.padded(leaf.padDp)
+                    val placed = DashRect(card.left + ox, card.top + oy, card.width, card.height)
                     Box(Modifier.snapTo(placed).morphFrom(placed, editor == null).editorDrag(editor, leaf.id)) {
                         val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
                         val takesColor = cardTakesColor(leaf.cardId)
@@ -733,9 +735,9 @@ internal fun Dashboard(
                             LocalCardChannel provides leaf.channel,
                             LocalCardBars provides leaf.barColors,
                             LocalCardArt provides (leaf.showArt && cardTakesArt(leaf.cardId)),
-                            LocalCardInset provides cardInsets(corner, rect.width, rect.height)) {
+                            LocalCardInset provides cardInsets(corner, card.width, card.height)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
-                            if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = rect.height < 140f)
+                            if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = card.height < 140f)
                             else EmptyCard(leaf.cardId, Modifier.fillMaxSize())
                         }
                         if (editor != null) EditorVeil(editor, leaf, i, rect, geometry)
