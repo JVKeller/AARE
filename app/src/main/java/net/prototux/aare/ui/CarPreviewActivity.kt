@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import net.prototux.aare.R
 import net.prototux.aare.ui.car.DashLayoutStore
 import net.prototux.aare.ui.car.HeadUnitKey
+import net.prototux.aare.ui.car.layoutDensityDpi
 import net.prototux.aare.ui.theme.PhoneTheme
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -83,7 +84,12 @@ class CarPreviewActivity : ComponentActivity() {
                 val target = car
                 if (!started) Unit
                 else if (target == null) runtime.Root(Modifier.fillMaxSize())
-                else CarSized(target) { runtime.Root(it) }
+                else {
+                    // A layout with a density of its own shows more (or less) of the car's screen, as in the car.
+                    val carDpi = runtime.ui.dashLayouts.forHeadUnit(target).carDensityDpi.takeIf { it > 0 } ?: DisplayMetrics.DENSITY_DEFAULT
+                    val drawDpi = runtime.ui.layoutDensityDpi ?: carDpi
+                    CarSized(target.widthDp * carDpi / drawDpi, target.heightDp * carDpi / drawDpi) { runtime.Root(it) }
+                }
             }
             if (!started) {
                 PhoneTheme(dark = isSystemInDarkTheme()) {
@@ -130,16 +136,16 @@ class CarPreviewActivity : ComponentActivity() {
 }
 
 /**
- * [content] laid out at [car]'s screen size in dp, then drawn as large as fits here: a density
+ * [content] laid out at the car's screen size in dp ([widthDp] x [heightDp]), then drawn as large as fits here: a density
  * scaled by the fit, so every dp, text size included, shrinks alike and wraps as on the car.
  */
 @Composable
-private fun CarSized(car: HeadUnitKey, content: @Composable (Modifier) -> Unit) {
+private fun CarSized(widthDp: Int, heightDp: Int, content: @Composable (Modifier) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val fit = previewScale(maxWidth.value, maxHeight.value, car.widthDp, car.heightDp)
+        val fit = previewScale(maxWidth.value, maxHeight.value, widthDp, heightDp)
         val d = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(d.density * fit, d.fontScale)) {
-            content(Modifier.size(car.widthDp.dp, car.heightDp.dp))
+            content(Modifier.size(widthDp.dp, heightDp.dp))
         }
     }
 }
