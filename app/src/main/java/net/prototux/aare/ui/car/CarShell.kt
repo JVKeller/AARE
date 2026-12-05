@@ -590,7 +590,7 @@ internal fun Dashboard(
         val h = maxHeight.value
         val key = state.headUnitKey
         // The phone's layout editor draws at this size: the screen minus the rail and margins.
-        if (key != null) LaunchedEffect(key, w.roundToInt(), h.roundToInt()) {
+        if (key != null && !state.preview) LaunchedEffect(key, w.roundToInt(), h.roundToInt()) {
             val next = state.dashLayouts.rememberContentSize(key, w.roundToInt(), h.roundToInt())
             if (next !== state.dashLayouts) actions.saveDashLayouts(next.toJson())
         }
