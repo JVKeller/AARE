@@ -95,4 +95,48 @@ class DashCardColorsTest {
         assertEquals(Color.Black.copy(alpha = 0.3f), glass.surfaceContainer)
         assertEquals(dark.onSurface, glass.onSurface)
     }
+
+    @Test
+    fun picturesAreSavedPerLayoutAndPerCardAndOnlyByOwnIds() {
+        val id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+        val other = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+        val store = DashLayoutStore()
+            .saveLayout(car, NamedDashLayout("a", "A", setLeafImage(tree, "clock", id)), activate = true)
+            .setLayoutCardImage(car, "a", other)
+        val back = DashLayoutStore.fromJson(store.toJson())
+        assertEquals(store, back)
+        assertEquals(setOf(id, other), back.imageIds())
+        assertEquals(id, resolveCardImage(id, other))
+        assertEquals(other, resolveCardImage(null, other))
+        // A name that isn't one of ours (a path, say) is dropped when read back.
+        val tampered = store.toJson().replace(id, "../../shared_prefs/x")
+        assertNull(DashLayoutStore.fromJson(tampered).forHeadUnit(car).layouts.single().root.findLeaf("clock")!!.imageId)
+        assertTrue(validCardImageId(id))
+        assertFalse(validCardImageId("../x"))
+        // Setters refuse a name that isn't one of ours.
+        assertSame(tree, setLeafImage(tree, "clock", "../x"))
+        assertSame(store, store.setLayoutCardImage(car, "a", "../x"))
+    }
+
+    @Test
+    fun aVisualizerCardKeepsItsChannel() {
+        val pair = setLeafChannel(setLeafChannel(
+            DashNode.Split(SplitAxis.HORIZONTAL, listOf(DashNode.Leaf("l", DashCard.VISUALIZER.id), DashNode.Leaf("r", DashCard.VISUALIZER.id)), listOf(1f, 1f)),
+            "l", net.prototux.aare.audio.Mix.LEFT), "r", net.prototux.aare.audio.Mix.RIGHT)
+        val store = DashLayoutStore().saveLayout(car, NamedDashLayout("a", "A", pair), activate = true)
+        val root = DashLayoutStore.fromJson(store.toJson()).forHeadUnit(car).layouts.single().root
+        assertEquals(net.prototux.aare.audio.Mix.LEFT, root.findLeaf("l")!!.channel)
+        assertEquals(net.prototux.aare.audio.Mix.RIGHT, root.findLeaf("r")!!.channel)
+        // Mono is the default and isn't written.
+        assertFalse(DashLayoutStore().saveLayout(car, NamedDashLayout("b", "B", tree), activate = true).toJson().contains("\"ch\""))
+        assertSame(pair, setLeafChannel(pair, "l", net.prototux.aare.audio.Mix.LEFT))
+        // Bar colours: spectrum, theme or a colour; anything else is refused.
+        val coloured = setLeafBarColors(setLeafBarColors(pair, "l", BARS_THEME), "r", "#FF00FF00")
+        val back = DashLayoutStore.fromJson(DashLayoutStore().saveLayout(car, NamedDashLayout("c", "C", coloured), activate = true).toJson())
+            .forHeadUnit(car).layouts.single().root
+        assertEquals(BARS_THEME, back.findLeaf("l")!!.barColors)
+        assertEquals("#FF00FF00", back.findLeaf("r")!!.barColors)
+        assertSame(coloured, setLeafBarColors(coloured, "l", "purple"))
+        assertNull(setLeafBarColors(coloured, "l", null).findLeaf("l")!!.barColors)
+    }
 }

@@ -1,5 +1,7 @@
 package net.prototux.aare.ui.car
 
+import net.prototux.aare.audio.Mix
+
 import kotlin.math.abs
 
 /** Direction along which a [DashNode.Split] arranges its children. */
@@ -54,6 +56,12 @@ internal sealed interface DashNode {
         val colorArgb: Int? = null,
         /** The album art, faded, behind the card (the visualizer's option). */
         val showArt: Boolean = false,
+        /** A picture of the user's behind the card ([CardImages] id); null: its layout's, if any. */
+        val imageId: String? = null,
+        /** Which channel the visualizer card shows: both mixed (mono), or one, for a pair side by side. */
+        val channel: Mix = Mix.MONO,
+        /** The visualizer card's bar colours: [BARS_SPECTRUM], [BARS_THEME], or "#AARRGGBB"; null: the app's setting. */
+        val barColors: String? = null,
     ) : DashNode {
         init {
             require(id.isNotBlank()) { "Leaf id must not be blank" }
@@ -741,6 +749,48 @@ internal fun setLeafShowArt(root: DashNode, leafId: String, show: Boolean): Dash
     if (current.showArt == show) return root
     fun rewrite(node: DashNode): DashNode = when (node) {
         is DashNode.Leaf -> if (node.id == leafId) node.copy(showArt = show) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
+}
+
+/** Sets [leafId]'s own picture ([CardImages] id); null: its layout's. */
+internal fun setLeafImage(root: DashNode, leafId: String, imageId: String?): DashNode {
+    val current = root.findLeaf(leafId) ?: return root
+    if (imageId != null && !validCardImageId(imageId)) return root
+    if (current.imageId == imageId) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(imageId = imageId) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
+}
+
+/** Sets [leafId]'s visualizer bar colours (see [DashNode.Leaf.barColors]); anything else is ignored. */
+internal fun setLeafBarColors(root: DashNode, leafId: String, barColors: String?): DashNode {
+    val current = root.findLeaf(leafId) ?: return root
+    if (barColors != null && !validBarColors(barColors)) return root
+    if (current.barColors == barColors) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(barColors = barColors) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
+}
+
+/** Bar colours from low to high notes, as the app's "Spectrum". */
+internal const val BARS_SPECTRUM = "spectrum"
+/** Bar colours in the theme's accent. */
+internal const val BARS_THEME = "theme"
+/** [BARS_SPECTRUM], [BARS_THEME] or a saved colour ("#AARRGGBB"). */
+internal fun validBarColors(value: String): Boolean = value == BARS_SPECTRUM || value == BARS_THEME || decodeColor(value) != null
+
+/** Sets the channel [leafId]'s visualizer shows (see [DashNode.Leaf.channel]). */
+internal fun setLeafChannel(root: DashNode, leafId: String, channel: Mix): DashNode {
+    val current = root.findLeaf(leafId) ?: return root
+    if (current.channel == channel) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(channel = channel) else node
         is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
     }
     return rewrite(root)

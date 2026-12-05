@@ -88,7 +88,8 @@ internal class DashCardHooks(
     /** The navigation app's own icon (a maneuver arrow) at this size in px, from that app's package. */
     val icon: (CarIcon, Int, String?) -> ImageBitmap? = { _, _, _ -> null },
     /** The visualizer, filling the modifier, while music plays. */
-    val visualizer: @Composable (Modifier) -> Unit = {},
+    /** The visualizer for the visualizer card: one channel or both mixed, and its bar colours (null: the app's). */
+    val visualizer: @Composable (Modifier, net.prototux.aare.audio.Mix, String?) -> Unit = { _, _, _ -> },
     /** The video card's contents, filling the modifier. */
     val video: @Composable (Modifier) -> Unit = {},
     /** Whether a video is open (playing or paused) for the video card. */
@@ -475,7 +476,7 @@ internal fun VisualizerCard(state: CarUiState, actions: CarActions, modifier: Mo
         // The art, faded, behind the bars (the card's option in the layout editor).
         val art = state.nowPlaying?.art?.takeIf { LocalCardArt.current }
         if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.3f)
-        LocalDashCardHooks.current.visualizer(Modifier.fillMaxSize().padding(12.dp))
+        LocalDashCardHooks.current.visualizer(Modifier.fillMaxSize().padding(12.dp), LocalCardChannel.current, LocalCardBars.current)
         // What's playing, small, so the card says what it is between songs and in quiet parts.
         state.nowPlaying?.let { np ->
             Box(Modifier.fillMaxSize().padding(cardPadding(16.dp)), contentAlignment = Alignment.TopStart) {

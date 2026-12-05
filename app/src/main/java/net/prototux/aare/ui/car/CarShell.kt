@@ -91,6 +91,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -99,6 +100,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
@@ -688,6 +690,8 @@ internal fun Dashboard(
         // The cards' background in the layout shown (null: the theme's), which each card can override.
         val layoutColor = if (editor != null) editor.active?.cardColorArgb
             else saved?.layoutId?.let { id -> store.forHeadUnit(key!!).layouts.firstOrNull { it.id == id }?.cardColorArgb }
+        val layoutImage = if (editor != null) editor.active?.cardImageId
+            else saved?.layoutId?.let { id -> store.forHeadUnit(key!!).layouts.firstOrNull { it.id == id }?.cardImageId }
         val themeRadius = LocalCarDimens.current.cardRadius
         // A card set to hide when empty that always shows a little (the phone, between calls) shrinks to a strip
         // instead. Not in the editor, which shows every card at its size.
@@ -744,10 +748,17 @@ internal fun Dashboard(
                             .morphFrom(placed, editor == null).editorDrag(editor, leaf.id),
                     ) {
                         val corner = resolveCardCorner(leaf.cornerDp, layoutCorner)
+                        val takesColor = cardTakesColor(leaf.cardId)
+                        val image = rememberCardImage(resolveCardImage(leaf.imageId, layoutImage)?.takeIf { takesColor })
+                        val color = resolveCardColor(leaf.colorArgb, layoutColor)?.takeIf { takesColor }?.let(::Color)
                         CompositionLocalProvider(LocalDashEditing provides (editor != null),
                             LocalDashPreviewing provides previewing,
                             LocalCardShape provides cardShape(corner, themeRadius),
-                            LocalCardColor provides resolveCardColor(leaf.colorArgb, layoutColor)?.takeIf { cardTakesColor(leaf.cardId) }?.let(::Color),
+                            // A picture is shaded by the card's colour, or enough for its text to read.
+                            LocalCardColor provides (color ?: if (image != null) CARD_IMAGE_SHADE else null),
+                            LocalCardImage provides image,
+                            LocalCardChannel provides leaf.channel,
+                            LocalCardBars provides leaf.barColors,
                             LocalCardArt provides (leaf.showArt && cardTakesArt(leaf.cardId)),
                             LocalCardInset provides cardInsets(corner, rect.width, rect.height)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
@@ -916,6 +927,8 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
     val border = LocalCarTheme.current.cardBorder
     // A background of its own (the layout editor's): the theme's surfaces and text follow it (cardScheme).
     val own = LocalCardColor.current
+    val image = LocalCardImage.current
+    val picture = remember(image) { image?.let(::BitmapPainter) }
     val editing = LocalDashEditing.current
     val previewing = LocalDashPreviewing.current
     val knob = !editing && CarFocusVisibility.rotary
@@ -937,6 +950,7 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                 // Not in the layout editor or shelf preview: its own pane holds the cards' controls.
                 .let { if (editing || hideFocus) it else it.rotaryArea() }
                 .clip(shape)
+                .let { if (picture != null) it.paint(picture, sizeToIntrinsics = false, contentScale = ContentScale.Crop) else it }
                 .background(own ?: MaterialTheme.colorScheme.surfaceContainer)
                 .let { if (border > 0.dp) it.border(border, MaterialTheme.colorScheme.outline, shape) else it }
                 .drawWithContent {
@@ -952,7 +966,7 @@ internal fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, controls: B
                 // Nothing to press: with a knob it still takes the focus, for the glow and so a tilt can land on it.
                 .let { if (knob && !previewing && onClick == null && !controls) it.focusable() else it },
         ) {
-            CompositionLocalProvider(LocalCardShape provides null, LocalCardColor provides null) {
+            CompositionLocalProvider(LocalCardShape provides null, LocalCardColor provides null, LocalCardImage provides null) {
                 // One branch either way, so dragging the opacity doesn't re-create the card's content.
                 val scheme = MaterialTheme.colorScheme
                 val cardScheme = remember(scheme, own) { own?.let { cardScheme(scheme, it) } ?: scheme }

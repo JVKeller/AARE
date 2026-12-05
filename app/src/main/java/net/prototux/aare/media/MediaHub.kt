@@ -116,7 +116,7 @@ interface MediaHub {
 
     /** The visualizer on its own dashboard card: shown whatever the media card's setting. */
     @Composable
-    fun DashVisual(modifier: Modifier) {}
+    fun DashVisual(modifier: Modifier, channel: net.prototux.aare.audio.Mix = net.prototux.aare.audio.Mix.MONO, bars: String? = null) {}
 
     /** A media view wants the whole car screen, rail included (the full-screen visualizer): show [FullScreen] over everything. */
     val fullScreen: Boolean get() = false

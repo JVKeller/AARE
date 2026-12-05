@@ -1,5 +1,6 @@
 package net.prototux.aare.ui.car
 
+import net.prototux.aare.audio.Mix
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.round
@@ -47,6 +48,8 @@ internal data class NamedDashLayout(
     val marginDp: Int? = null,
     /** Its cards' background (ARGB, opacity in the alpha); null: the theme's. A card can have its own ([DashNode.Leaf.colorArgb]). */
     val cardColorArgb: Int? = null,
+    /** A picture behind its cards ([CardImages] id); null: none. A card can have its own ([DashNode.Leaf.imageId]). */
+    val cardImageId: String? = null,
 )
 
 /**
@@ -173,6 +176,15 @@ internal data class DashLayoutStore(
     /** Sets [layoutId]'s cards' background (ARGB; null: the theme's). */
     fun setLayoutCardColor(key: HeadUnitKey, layoutId: String, colorArgb: Int?): DashLayoutStore =
         editLayout(key, layoutId) { it.copy(cardColorArgb = colorArgb) }
+
+    /** Sets [layoutId]'s picture behind its cards ([CardImages] id; null: none). */
+    fun setLayoutCardImage(key: HeadUnitKey, layoutId: String, imageId: String?): DashLayoutStore =
+        if (imageId != null && !validCardImageId(imageId)) this else editLayout(key, layoutId) { it.copy(cardImageId = imageId) }
+
+    /** Every picture a saved layout uses, so the others can be deleted ([CardImages.prune]). */
+    fun imageIds(): Set<String> = entries.values.flatMap { e ->
+        e.layouts.flatMap { l -> listOfNotNull(l.cardImageId) + l.root.leaves().mapNotNull { it.imageId } }
+    }.toSet()
 
     private fun editLayout(key: HeadUnitKey, layoutId: String, change: (NamedDashLayout) -> NamedDashLayout): DashLayoutStore {
         val current = entries[key] ?: return this
@@ -347,7 +359,8 @@ internal data class DashLayoutStore(
                         .apply { if (layout.hideRail) put("norail", true) }
                         .apply { layout.gapDp?.let { put("gap", it) } }
                         .apply { layout.marginDp?.let { put("margin", it) } }
-                        .apply { layout.cardColorArgb?.let { put("bg", encodeColor(it)) } },
+                        .apply { layout.cardColorArgb?.let { put("bg", encodeColor(it)) } }
+                        .apply { layout.cardImageId?.let { put("img", it) } },
                 )
             }
             val huObj = JSONObject()
@@ -409,7 +422,8 @@ internal data class DashLayoutStore(
                         hideRail = lObj.optBoolean("norail", false),
                         gapDp = (lObj.opt("gap") as? Number)?.toInt()?.coerceIn(0, DASH_GAP_MAX),
                         marginDp = (lObj.opt("margin") as? Number)?.toInt()?.coerceIn(0, DASH_GAP_MAX),
-                        cardColorArgb = decodeColor(lObj.opt("bg"))))
+                        cardColorArgb = decodeColor(lObj.opt("bg")),
+                        cardImageId = lObj.optNonBlankString("img")?.takeIf(::validCardImageId)))
                 }
                 val rawActive = huObj.optNonBlankString("active")
                 val validActive = rawActive?.takeIf { id -> layouts.any { it.id == id } }
@@ -430,6 +444,9 @@ internal data class DashLayoutStore(
                 .apply { node.cornerDp?.let { put("r", if (it == DASH_CORNER_ROUND) "round" else it) } }
                 .apply { node.colorArgb?.let { put("bg", encodeColor(it)) } }
                 .apply { if (node.showArt) put("art", 1) }
+                .apply { node.imageId?.let { put("img", it) } }
+                .apply { when (node.channel) { Mix.LEFT -> put("ch", "l"); Mix.RIGHT -> put("ch", "r"); Mix.MONO -> Unit } }
+                .apply { node.barColors?.let { put("bars", it) } }
             is DashNode.Split -> {
                 val weights = JSONArray()
                 for (w in node.weights) {
@@ -462,7 +479,9 @@ internal data class DashLayoutStore(
                         else -> null
                     }
                     DashNode.Leaf(id = id, cardId = cardId, hideWhenEmpty = hide, cornerDp = corner, colorArgb = decodeColor(obj.opt("bg")),
-                        showArt = obj.optInt("art", 0) != 0)
+                        showArt = obj.optInt("art", 0) != 0, imageId = obj.optNonBlankString("img")?.takeIf(::validCardImageId),
+                        channel = when (obj.optString("ch")) { "l" -> Mix.LEFT; "r" -> Mix.RIGHT; else -> Mix.MONO },
+                        barColors = obj.optNonBlankString("bars")?.takeIf(::validBarColors))
                 }
                 "h", "v" -> {
                     val axis = if (obj.optString("t") == "h") SplitAxis.HORIZONTAL else SplitAxis.VERTICAL
