@@ -9,26 +9,36 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.prototux.aare.audio.Mix
+import net.prototux.aare.ui.car.BARS_SPECTRUM
+import net.prototux.aare.ui.car.BARS_THEME
 import net.prototux.aare.ui.car.CARD_IMAGE_SHADE
 import net.prototux.aare.ui.car.CARD_SWATCHES
 import net.prototux.aare.ui.car.CardImages
 import net.prototux.aare.ui.car.DASH_CORNER_ROUND
 import net.prototux.aare.ui.car.DASH_CORNER_STEP
 import net.prototux.aare.ui.car.DASH_CORNER_MAX
+import net.prototux.aare.ui.car.MAX_CARD_PAD
 import net.prototux.aare.ui.car.cardTakesArt
 import net.prototux.aare.ui.car.cardTakesColor
 import net.prototux.aare.ui.car.cornerLabel
 import net.prototux.aare.ui.car.cardInset
+import net.prototux.aare.ui.car.decodeColor
+import net.prototux.aare.ui.car.encodeColor
 import net.prototux.aare.ui.car.opacityOf
+import net.prototux.aare.ui.car.padded
 import net.prototux.aare.ui.car.readableOn
 import net.prototux.aare.ui.car.rememberCardImage
 import net.prototux.aare.ui.car.resolveCardTint
 import net.prototux.aare.ui.car.validCardImageId
 import net.prototux.aare.ui.car.resolveCardCorner
 import net.prototux.aare.ui.car.resolveCardImage
+import net.prototux.aare.ui.car.setLeafBarColors
+import net.prototux.aare.ui.car.setLeafChannel
 import net.prototux.aare.ui.car.setLeafColor
 import net.prototux.aare.ui.car.setLeafCorner
 import net.prototux.aare.ui.car.setLeafImage
+import net.prototux.aare.ui.car.setLeafPad
 import net.prototux.aare.ui.car.setLeafShowArt
 import net.prototux.aare.ui.car.withOpacity
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -381,6 +391,24 @@ internal fun phoneCanvasTileShowsLabel(
 internal fun pickSwatchColor(currentArgb: Int?, swatchArgb: Int): Int {
     val pct = currentArgb?.let(::opacityOf)?.takeIf { it > 0 } ?: 100
     return withOpacity(swatchArgb, pct)
+}
+
+/** Opacity (%) applied to a card's fully opaque own colour when a picture is picked for it. */
+internal const val PICTURE_TINT_OPACITY = 55
+
+/**
+ * Sets [leafId]'s picture to [imageId]. When the card already has a fully opaque own colour, lowers
+ * that colour's opacity to [PICTURE_TINT_OPACITY] % so the picture shows through as a tint.
+ */
+internal fun applyCardPicture(root: DashNode, leafId: String, imageId: String): DashNode {
+    if (!validCardImageId(imageId)) return root
+    val leaf = root.findLeaf(leafId) ?: return root
+    var next = setLeafImage(root, leafId, imageId)
+    val own = leaf.colorArgb
+    if (own != null && opacityOf(own) >= 100) {
+        next = setLeafColor(next, leafId, withOpacity(own, PICTURE_TINT_OPACITY))
+    }
+    return next
 }
 
 /** True when [argb] is set and its RGB does not match any preset in [swatches]. */
@@ -912,7 +940,7 @@ internal fun PhoneLayoutEditorContent(
         when (target) {
             ImagePickTarget.Layout -> editLayoutSetting { s, layoutId -> s.setLayoutCardImage(key, layoutId, id) }
             is ImagePickTarget.Card -> if (tree.findLeaf(target.leafId) != null) {
-                applyTree(setLeafImage(tree, target.leafId, id), selectLeaf = target.leafId)
+                applyTree(applyCardPicture(tree, target.leafId, id), selectLeaf = target.leafId)
             }
         }
     }
@@ -1418,6 +1446,9 @@ internal fun PhoneLayoutEditorContent(
             onPickImage = { pickImage(ImagePickTarget.Card(styleLeaf.id)) },
             onRemoveImage = { applyTree(setLeafImage(tree, styleLeaf.id, null), selectLeaf = styleLeaf.id) },
             onCornerChange = { corner -> applyTree(setLeafCorner(tree, styleLeaf.id, corner), selectLeaf = styleLeaf.id) },
+            onPadChange = { pad -> applyTree(setLeafPad(tree, styleLeaf.id, pad), selectLeaf = styleLeaf.id) },
+            onChannelChange = { ch -> applyTree(setLeafChannel(tree, styleLeaf.id, ch), selectLeaf = styleLeaf.id) },
+            onBarColorsChange = { bars -> applyTree(setLeafBarColors(tree, styleLeaf.id, bars), selectLeaf = styleLeaf.id) },
             onShowArtChange = { show -> applyTree(setLeafShowArt(tree, styleLeaf.id, show), selectLeaf = styleLeaf.id) },
             onDismiss = { cardStyleOpen = false },
         )
@@ -1531,20 +1562,27 @@ private fun PhoneLayoutCanvas(
                     else -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
                 }
 
-                val tileW = (rect.width * scale).dp
-                val tileH = (rect.height * scale).dp
+                val slotW = (rect.width * scale).dp
+                val slotH = (rect.height * scale).dp
+                val card = rect.padded(leaf.padDp)
+                val tileW = (card.width * scale).dp
+                val tileH = (card.height * scale).dp
                 val corner = resolveCardCorner(leaf.cornerDp, layoutCornerDp)
-                val inset = cardInset(corner, rect.width, rect.height) * scale
+                val inset = cardInset(corner, card.width, card.height) * scale
                 val pad = maxOf(4.dp, inset)
                 val showLabel = phoneCanvasTileShowsLabel(tileW.value, tileH.value, pad.value)
+                val slotBorder = when {
+                    leaf.padDp <= 0 -> null
+                    isDragging -> BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary)
+                    isDropTarget || isSelected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                    else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                }
 
-                Surface(
-                    shape = phoneCardShape(corner, scale),
-                    color = containerColor,
-                    border = border,
+                // Slot container keeps tap/drag hit area and (when padded) shows the slot/selection outline.
+                Box(
                     modifier = Modifier
                         .offset(x = (rect.left * scale).dp, y = (rect.top * scale).dp)
-                        .size(tileW, tileH)
+                        .size(slotW, slotH)
                         .zIndex(if (isDragging) 1f else 0f)
                         .graphicsLayer {
                             if (isDragging) {
@@ -1556,6 +1594,7 @@ private fun PhoneLayoutCanvas(
                                 shadowElevation = 12f
                             }
                         }
+                        .let { if (slotBorder != null) it.border(slotBorder, RoundedCornerShape(4.dp)) else it }
                         .pointerInput(leaf.id, scale, geometry) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { startOffset ->
@@ -1588,6 +1627,14 @@ private fun PhoneLayoutCanvas(
                             )
                         }
                         .clickable { onTapLatest(leaf.id) },
+                ) {
+                Surface(
+                    shape = phoneCardShape(corner, scale),
+                    color = containerColor,
+                    border = border,
+                    modifier = Modifier
+                        .offset(x = ((card.left - rect.left) * scale).dp, y = ((card.top - rect.top) * scale).dp)
+                        .size(tileW, tileH),
                 ) {
                     val selectedVeil = if (isSelected && !isDragging && !isDropTarget && ownColor != null) {
                         Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
@@ -1635,6 +1682,7 @@ private fun PhoneLayoutCanvas(
                             )
                         }
                     }
+                }
                 }
               }
             }
@@ -2124,7 +2172,7 @@ private fun CardCornerOptions(cornerDp: Int?, layoutCornerDp: Int?, onChange: (I
     }
 }
 
-/** Secondary panel for one card's visual style: background/picture/tint, own corners, and visualizer art. */
+/** Secondary panel for one card's visual style: background/picture/tint, corners, padding, and visualizer options. */
 @Composable
 private fun CardStyleDialog(
     leaf: DashNode.Leaf,
@@ -2136,6 +2184,9 @@ private fun CardStyleDialog(
     onPickImage: () -> Unit,
     onRemoveImage: () -> Unit,
     onCornerChange: (Int?) -> Unit,
+    onPadChange: (Int) -> Unit,
+    onChannelChange: (Mix) -> Unit,
+    onBarColorsChange: (String?) -> Unit,
     onShowArtChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -2159,7 +2210,7 @@ private fun CardStyleDialog(
                         title = stringResource(if (hasPicture) R.string.dash_layout_bg_tint_title else R.string.dash_layout_bg_title),
                         opacityTitle = stringResource(if (hasPicture) R.string.dash_layout_bg_tint_strength else R.string.dash_layout_bg_opacity),
                         colorArgb = leaf.colorArgb,
-                        defaultLabel = stringResource(if (layoutColorArgb != null) R.string.dash_layout_bg_layout else R.string.dash_layout_bg_theme),
+                        defaultLabel = stringResource(if (layoutColorArgb != null && leaf.imageId == null) R.string.dash_layout_bg_layout else R.string.dash_layout_bg_theme),
                         onChange = onColorChange,
                         imageId = leaf.imageId,
                         inheritedPictureLabel = if (leaf.imageId == null && layoutImageId != null) stringResource(R.string.dash_layout_bg_layout) else null,
@@ -2170,6 +2221,12 @@ private fun CardStyleDialog(
                     HorizontalDivider()
                 }
                 CardCornerOptions(leaf.cornerDp, layoutCornerDp, onCornerChange)
+                CardPadSlider(leaf.padDp, onPadChange)
+                if (leaf.cardId == DashCard.VISUALIZER.id) {
+                    HorizontalDivider()
+                    VisualizerChannelPicker(leaf.channel, onChannelChange)
+                    VisualizerBarColorsPicker(leaf.barColors, onBarColorsChange)
+                }
                 if (cardTakesArt(leaf.cardId)) {
                     HorizontalDivider()
                     Row(
@@ -2195,6 +2252,212 @@ private fun CardStyleDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.dash_layout_done)) }
         },
     )
+}
+
+private const val CARD_PAD_STEP = 4
+
+/** Per-card padding inside its slot: 0 ("None") to [MAX_CARD_PAD] dp in steps of [CARD_PAD_STEP]. */
+@Composable
+private fun CardPadSlider(padDp: Int, onChange: (Int) -> Unit) {
+    val maxStep = MAX_CARD_PAD / CARD_PAD_STEP
+    fun toPos(dp: Int) = (dp.toFloat() / CARD_PAD_STEP).coerceIn(0f, maxStep.toFloat())
+    fun toDp(pos: Float) = (pos.roundToInt() * CARD_PAD_STEP).coerceIn(0, MAX_CARD_PAD)
+    var pos by remember(padDp) { mutableFloatStateOf(toPos(padDp)) }
+    val shown = toDp(pos)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.dash_layout_card_pad_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                if (shown == 0) stringResource(R.string.dash_layout_card_pad_none)
+                else stringResource(R.string.dash_layout_spacing_value, shown),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = pos,
+            onValueChange = { pos = it },
+            onValueChangeFinished = { val dp = toDp(pos); if (dp != padDp) onChange(dp) },
+            valueRange = 0f..maxStep.toFloat(),
+            steps = maxStep - 1,
+        )
+    }
+}
+
+/** Visualizer channel choice: Left / Mono / Right. */
+@Composable
+private fun VisualizerChannelPicker(channel: Mix, onChange: (Mix) -> Unit) {
+    val options = listOf(
+        Mix.LEFT to R.string.dash_layout_viz_channel_left,
+        Mix.MONO to R.string.dash_layout_viz_channel_mono,
+        Mix.RIGHT to R.string.dash_layout_viz_channel_right,
+    )
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.dash_layout_viz_channel_title), style = MaterialTheme.typography.titleSmall)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { idx, (mix, labelRes) ->
+                SegmentedButton(
+                    selected = channel == mix,
+                    onClick = { onChange(mix) },
+                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = options.size),
+                    label = { Text(stringResource(labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.dash_layout_viz_channel_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Visualizer per-card bar colours: App's setting, Spectrum, Theme, or a chosen colour. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VisualizerBarColorsPicker(barColors: String?, onChange: (String?) -> Unit) {
+    var colorDialogOpen by remember { mutableStateOf(false) }
+    val customArgb = barColors?.let(::decodeColor)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.dash_layout_viz_bars_title), style = MaterialTheme.typography.titleSmall)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FilterChip(
+                selected = barColors == null,
+                onClick = { onChange(null) },
+                label = { Text(stringResource(R.string.dash_layout_viz_bars_app)) },
+            )
+            FilterChip(
+                selected = barColors == BARS_SPECTRUM,
+                onClick = { onChange(BARS_SPECTRUM) },
+                label = { Text(stringResource(R.string.dash_layout_viz_bars_spectrum)) },
+            )
+            FilterChip(
+                selected = barColors == BARS_THEME,
+                onClick = { onChange(BARS_THEME) },
+                label = { Text(stringResource(R.string.dash_layout_viz_bars_theme)) },
+            )
+            FilterChip(
+                selected = customArgb != null,
+                onClick = { colorDialogOpen = true },
+                label = { Text(stringResource(R.string.dash_layout_viz_bars_color)) },
+                leadingIcon = if (customArgb != null) {
+                    {
+                        Box(
+                            Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(Color(withOpacity(customArgb, 100)))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                        )
+                    }
+                } else null,
+            )
+        }
+    }
+    if (colorDialogOpen) {
+        BarColorPickerDialog(
+            currentArgb = customArgb,
+            onPick = { argb ->
+                colorDialogOpen = false
+                onChange(encodeColor(withOpacity(argb, 100)))
+            },
+            onDismiss = { colorDialogOpen = false },
+        )
+    }
+}
+
+/** Swatch + Custom HSV colour picker dialog for visualizer bar colours. */
+@Composable
+private fun BarColorPickerDialog(
+    currentArgb: Int?,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var customOpen by remember { mutableStateOf(false) }
+    val customSelected = isCustomCardColor(currentArgb)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.dash_layout_viz_bars_title)) },
+        text = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ColorSwatchGrid(colorArgb = currentArgb, onSelect = onPick)
+                FilterChip(
+                    selected = customSelected,
+                    onClick = { customOpen = true },
+                    label = { Text(stringResource(R.string.dash_layout_bg_custom)) },
+                    leadingIcon = if (customSelected && currentArgb != null) {
+                        {
+                            Box(
+                                Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(withOpacity(currentArgb, 100)))
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                            )
+                        }
+                    } else null,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+        },
+    )
+    if (customOpen) {
+        CustomColorDialog(
+            initialArgb = currentArgb,
+            onConfirm = { picked ->
+                customOpen = false
+                onPick(picked)
+            },
+            onDismiss = { customOpen = false },
+        )
+    }
+}
+
+/** Shared grid of preset [CARD_SWATCHES] used by both background/tint and visualizer bar colour pickers. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColorSwatchGrid(colorArgb: Int?, onSelect: (Int) -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CARD_SWATCHES.forEach { swatch ->
+            val selected = colorArgb != null && (colorArgb and 0x00FFFFFF) == (swatch and 0x00FFFFFF)
+            val swatchHex = "#%06X".format(swatch and 0x00FFFFFF)
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(swatch))
+                    .border(
+                        width = if (selected) 2.5.dp else 1.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        shape = CircleShape,
+                    )
+                    .semantics { contentDescription = swatchHex }
+                    .selectable(selected = selected, role = Role.RadioButton) {
+                        onSelect(swatch)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = readableOn(Color(swatch)) ?: MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -2243,41 +2506,7 @@ private fun CardColorPicker(
                 } else null,
             )
         }
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CARD_SWATCHES.forEach { swatch ->
-                val selected = colorArgb != null && (colorArgb and 0x00FFFFFF) == (swatch and 0x00FFFFFF)
-                val swatchHex = "#%06X".format(swatch and 0x00FFFFFF)
-                Box(
-                    Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color(swatch))
-                        .border(
-                            width = if (selected) 2.5.dp else 1.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                            shape = CircleShape,
-                        )
-                        .semantics { contentDescription = swatchHex }
-                        .selectable(selected = selected, role = Role.RadioButton) {
-                            onChange(pickSwatchColor(colorArgb, swatch))
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (selected) {
-                        Icon(
-                            Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = readableOn(Color(swatch)) ?: MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-        }
+        ColorSwatchGrid(colorArgb = colorArgb, onSelect = { swatch -> onChange(pickSwatchColor(colorArgb, swatch)) })
         val opacityEnabled = colorArgb != null
         val savedOpacity = colorArgb?.let(::opacityOf) ?: 100
         var opacityPos by remember(colorArgb) { mutableFloatStateOf(savedOpacity.toFloat()) }
