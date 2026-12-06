@@ -5,6 +5,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.text.TextAutoSize
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
@@ -383,14 +387,21 @@ internal fun SpeedCard(car: CarData.State, modifier: Modifier) = Card(modifier, 
     val mps = car.speed?.value?.metersPerSecond
     val miles = usesMiles()
     BoxWithConstraints(Modifier.fillMaxSize().padding(cardPadding(12.dp)), contentAlignment = Alignment.Center) {
-        // The number about 1.05 em high, the unit (0.24 of it) adds about 0.33 em.
-        val size = minOf(maxWidth.value / 2.2f, maxHeight.value / 1.45f, 280f).coerceAtLeast(24f)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val value = mps?.let { "%.0f".format(it * if (miles) 2.23694f else 3.6f) } ?: "–"
-            FitText(value, MaterialTheme.typography.displayLarge.copy(lineHeight = (size * 1.05f).sp, fontWeight = FontWeight.Medium), maxSize = size.sp, minSize = 24.sp)
-            FitText(stringResource(if (miles) R.string.dash_speed_mph else R.string.dash_speed_kmh), MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxSize = (size * 0.24f).coerceIn(14f, 40f).sp, minSize = 12.sp)
-        }
+        // One line, the unit after the number: about 1.05 em high, and three digits plus "km/h" about 2.5 em wide.
+        val size = minOf(maxWidth.value / 2.5f, maxHeight.value / 1.1f, 280f).coerceAtLeast(24f)
+        val value = mps?.let { "%.0f".format(it * if (miles) 2.23694f else 3.6f) } ?: "–"
+        val unit = stringResource(if (miles) R.string.dash_speed_mph else R.string.dash_speed_kmh)
+        val unitColor = MaterialTheme.colorScheme.onSurfaceVariant
+        // One text, so it shrinks as a whole and never wraps the unit under the number.
+        Text(
+            buildAnnotatedString {
+                append(value)
+                withStyle(SpanStyle(fontSize = 0.3.em, fontWeight = FontWeight.Normal, color = unitColor)) { append("\u00A0" + unit) }
+            },
+            style = MaterialTheme.typography.displayLarge.copy(lineHeight = TextUnit.Unspecified, fontWeight = FontWeight.Medium),
+            maxLines = 1, softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = size.sp, stepSize = 1.sp),
+        )
     }
 }
 
