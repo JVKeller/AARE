@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 
 /**
  * The visualizer behind the dashboard's media card: mono, set up like the others.
@@ -23,6 +24,8 @@ internal fun MediaCardVisual(hub: DefaultMediaHub, modifier: Modifier, ownCard: 
             bandsFor(maxWidth), stereo = false, running = playback?.playing == true && !hub.visualFullScreen,
             delayMs = { settings.visualizerDelayMs }, verboseLog = false, fallDbPerSec = fallDbPerSec(settings), single = channel,
         )
-        if (frames.hasSound) visual.Content(frames, stereo = false, style = visualStyle(settings, bars), modifier = Modifier.matchParentSize())
+        // The right channel mirrored, low on the right, as in the stereo visual: a left and a right card side by side read as one.
+        val mirror = if (channel == net.prototux.aare.audio.Mix.RIGHT) Modifier.graphicsLayer(scaleX = -1f) else Modifier
+        if (frames.hasSound) visual.Content(frames, stereo = false, style = visualStyle(settings, bars), modifier = Modifier.matchParentSize().then(mirror))
     }
 }
