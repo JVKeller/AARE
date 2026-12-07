@@ -49,6 +49,11 @@ class DashCardColorsTest {
         assertEquals(ART_OPACITY_STEP, setLeafArtOpacity(tree, "viz", 0).findLeaf("viz")!!.artOpacity)
         assertEquals(100, setLeafArtOpacity(tree, "viz", 250).findLeaf("viz")!!.artOpacity)
         assertSame(root, setLeafArtOpacity(root, "viz", 80))
+        // A hand-edited value is clamped on read too.
+        for ((raw, want) in listOf(0 to ART_OPACITY_STEP, 999 to 100)) {
+            val json = store.toJson().replace("\"artA\":80", "\"artA\":$raw")
+            assertEquals(want, DashLayoutStore.fromJson(json).forHeadUnit(car).layouts.single().root.findLeaf("viz")!!.artOpacity)
+        }
     }
 
     @Test
