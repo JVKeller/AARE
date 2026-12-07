@@ -444,6 +444,7 @@ internal data class DashLayoutStore(
                 .apply { node.cornerDp?.let { put("r", if (it == DASH_CORNER_ROUND) "round" else it) } }
                 .apply { node.colorArgb?.let { put("bg", encodeColor(it)) } }
                 .apply { if (node.showArt) put("art", 1) }
+                .apply { if (node.artOpacity != DEFAULT_ART_OPACITY) put("artA", node.artOpacity) }
                 .apply { node.imageId?.let { put("img", it) } }
                 .apply { when (node.channel) { Mix.LEFT -> put("ch", "l"); Mix.RIGHT -> put("ch", "r"); Mix.MONO -> Unit } }
                 .apply { node.barColors?.let { put("bars", it) } }
@@ -480,7 +481,9 @@ internal data class DashLayoutStore(
                         else -> null
                     }
                     DashNode.Leaf(id = id, cardId = cardId, hideWhenEmpty = hide, cornerDp = corner, colorArgb = decodeColor(obj.opt("bg")),
-                        showArt = obj.optInt("art", 0) != 0, imageId = obj.optNonBlankString("img")?.takeIf(::validCardImageId),
+                        showArt = obj.optInt("art", 0) != 0,
+                        artOpacity = clampArtOpacity(obj.optInt("artA", DEFAULT_ART_OPACITY)),
+                        imageId = obj.optNonBlankString("img")?.takeIf(::validCardImageId),
                         channel = when (obj.optString("ch")) { "l" -> Mix.LEFT; "r" -> Mix.RIGHT; else -> Mix.MONO },
                         barColors = obj.optNonBlankString("bars")?.takeIf(::validBarColors),
                         padDp = clampCardPad(obj.optInt("pad", 0)))

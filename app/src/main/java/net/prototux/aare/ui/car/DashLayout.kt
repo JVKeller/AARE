@@ -46,7 +46,7 @@ internal sealed interface DashNode {
      * the card's own corner radius (0..[DASH_CORNER_MAX] dp, or [DASH_CORNER_ROUND]); null follows
      * its layout's ([NamedDashLayout.cornerDp]). [colorArgb]: the card's own background, opacity in its
      * alpha; null follows its layout's ([NamedDashLayout.cardColorArgb]), then the theme's. [showArt]: the
-     * playing track's art behind the card ([cardTakesArt]).
+     * playing track's art over the card's background ([cardTakesArt]), at [artOpacity].
      */
     data class Leaf(
         val id: String,
@@ -54,8 +54,10 @@ internal sealed interface DashNode {
         val hideWhenEmpty: Boolean = false,
         val cornerDp: Int? = null,
         val colorArgb: Int? = null,
-        /** The album art, faded, behind the card (the visualizer's option). */
+        /** The album art over the card's background, under the bars (the visualizer's option). */
         val showArt: Boolean = false,
+        /** How strongly that art shows, in percent ([ART_OPACITY_STEP]..100). */
+        val artOpacity: Int = DEFAULT_ART_OPACITY,
         /** A picture of the user's behind the card ([CardImages] id); null: its layout's, if any. */
         val imageId: String? = null,
         /** Which channel the visualizer card shows: both mixed (mono), or one, for a pair side by side. */
@@ -755,6 +757,24 @@ internal fun setLeafShowArt(root: DashNode, leafId: String, show: Boolean): Dash
     }
     return rewrite(root)
 }
+
+/** Sets how strongly [leafId]'s album art shows (see [DashNode.Leaf.artOpacity]). */
+internal fun setLeafArtOpacity(root: DashNode, leafId: String, percent: Int): DashNode {
+    val current = root.findLeaf(leafId) ?: return root
+    val v = clampArtOpacity(percent)
+    if (current.artOpacity == v) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(artOpacity = v) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
+}
+
+/** The album art's default strength: faint, so the bars stay the main thing. */
+internal const val DEFAULT_ART_OPACITY = 30
+internal const val ART_OPACITY_STEP = 10
+
+internal fun clampArtOpacity(percent: Int): Int = percent.coerceIn(ART_OPACITY_STEP, 100)
 
 /** Sets [leafId]'s own picture ([CardImages] id); null: its layout's. */
 internal fun setLeafImage(root: DashNode, leafId: String, imageId: String?): DashNode {

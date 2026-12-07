@@ -14,8 +14,8 @@ import androidx.compose.ui.graphics.luminance
  */
 internal val LocalCardColor = staticCompositionLocalOf<Color?> { null }
 
-/** Whether this card shows the playing track's art behind it ([DashNode.Leaf.showArt]). */
-internal val LocalCardArt = staticCompositionLocalOf { false }
+/** How strongly this card shows the playing track's art (0..1, [DashNode.Leaf.artOpacity]); 0: no art. */
+internal val LocalCardArt = staticCompositionLocalOf { 0f }
 
 /** The channel the visualizer card being drawn shows ([DashNode.Leaf.channel]). */
 internal val LocalCardChannel = staticCompositionLocalOf { net.prototux.aare.audio.Mix.MONO }

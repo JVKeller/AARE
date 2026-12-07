@@ -763,7 +763,7 @@ internal fun Dashboard(
                             LocalCardImage provides image,
                             LocalCardChannel provides leaf.channel,
                             LocalCardBars provides leaf.barColors,
-                            LocalCardArt provides (leaf.showArt && cardTakesArt(leaf.cardId)),
+                            LocalCardArt provides (if (leaf.showArt && cardTakesArt(leaf.cardId)) leaf.artOpacity / 100f else 0f),
                             LocalCardInset provides cardInsets(corner, card.width, card.height)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
                             if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = card.height < 140f)

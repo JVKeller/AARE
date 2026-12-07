@@ -40,6 +40,9 @@ import net.prototux.aare.ui.car.setLeafCorner
 import net.prototux.aare.ui.car.setLeafImage
 import net.prototux.aare.ui.car.setLeafPad
 import net.prototux.aare.ui.car.setLeafShowArt
+import net.prototux.aare.ui.car.setLeafArtOpacity
+import net.prototux.aare.ui.car.ART_OPACITY_STEP
+import net.prototux.aare.ui.car.clampArtOpacity
 import net.prototux.aare.ui.car.withOpacity
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
@@ -82,7 +85,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.key
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -110,6 +116,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -797,7 +804,8 @@ private sealed interface ImagePickTarget {
     data class Card(val leafId: String) : ImagePickTarget
 }
 
-internal enum class PhoneEditorTab { CARD, LAYOUT }
+/** The editor's tabs, in the order shown: the layout's own settings first, then the selected card's. */
+internal enum class PhoneEditorTab { LAYOUT, CARD }
 
 /** Where an added card goes beside the selected one: the split's axis, and whether it comes after it. */
 internal enum class AddSide(val axis: SplitAxis, val after: Boolean, val label: Int, val icon: ImageVector) {
@@ -856,7 +864,7 @@ internal fun PhoneLayoutEditorContent(
     onStoreChange: (DashLayoutStore) -> Unit,
     onRequestRename: (layoutId: String, currentName: String) -> Unit,
     onDismiss: () -> Unit,
-    initialTab: PhoneEditorTab = PhoneEditorTab.CARD,
+    initialTab: PhoneEditorTab = PhoneEditorTab.LAYOUT,
     modifier: Modifier = Modifier,
 ) {
     val entry = store.forHeadUnit(key)
@@ -1096,12 +1104,15 @@ internal fun PhoneLayoutEditorContent(
                 }
             }
 
-            // 5. Scrollable tab content beneath the pinned canvas.
+            // 5. Scrollable tab content beneath the pinned canvas, with a bar when it runs off the bottom.
+            val tabScroll = rememberScrollState()
             Column(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .scrollbar(tabScroll)
+                    .verticalScroll(tabScroll)
+                    .padding(end = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (tab == PhoneEditorTab.CARD) {
@@ -1450,6 +1461,7 @@ internal fun PhoneLayoutEditorContent(
             onChannelChange = { ch -> applyTree(setLeafChannel(tree, styleLeaf.id, ch), selectLeaf = styleLeaf.id) },
             onBarColorsChange = { bars -> applyTree(setLeafBarColors(tree, styleLeaf.id, bars), selectLeaf = styleLeaf.id) },
             onShowArtChange = { show -> applyTree(setLeafShowArt(tree, styleLeaf.id, show), selectLeaf = styleLeaf.id) },
+            onArtOpacityChange = { p -> applyTree(setLeafArtOpacity(tree, styleLeaf.id, p), selectLeaf = styleLeaf.id) },
             onDismiss = { cardStyleOpen = false },
         )
     }
@@ -2188,6 +2200,7 @@ private fun CardStyleDialog(
     onChannelChange: (Mix) -> Unit,
     onBarColorsChange: (String?) -> Unit,
     onShowArtChange: (Boolean) -> Unit,
+    onArtOpacityChange: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -2200,10 +2213,32 @@ private fun CardStyleDialog(
             }
         },
         text = {
+            val scroll = rememberScrollState()
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().scrollbar(scroll).verticalScroll(scroll).padding(end = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                // First: with the art on, the background under it matters less.
+                if (cardTakesArt(leaf.cardId)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .toggleable(value = leaf.showArt, role = Role.Checkbox, onValueChange = onShowArtChange)
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = leaf.showArt, onCheckedChange = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(R.string.dash_layout_card_show_art),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (leaf.showArt) ArtOpacitySlider(leaf.artOpacity, onArtOpacityChange)
+                    HorizontalDivider()
+                }
                 if (cardTakesColor(leaf.cardId)) {
                     val hasPicture = resolveCardImage(leaf.imageId, layoutImageId) != null
                     CardColorPicker(
@@ -2227,25 +2262,6 @@ private fun CardStyleDialog(
                     VisualizerChannelPicker(leaf.channel, onChannelChange)
                     VisualizerBarColorsPicker(leaf.barColors, onBarColorsChange)
                 }
-                if (cardTakesArt(leaf.cardId)) {
-                    HorizontalDivider()
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .toggleable(value = leaf.showArt, role = Role.Checkbox, onValueChange = onShowArtChange)
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = leaf.showArt, onCheckedChange = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            stringResource(R.string.dash_layout_card_show_art),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
             }
         },
         confirmButton = {
@@ -2255,6 +2271,47 @@ private fun CardStyleDialog(
 }
 
 private const val CARD_PAD_STEP = 4
+
+/** The album art's strength, [ART_OPACITY_STEP]% to 100%. */
+@Composable
+private fun ArtOpacitySlider(percent: Int, onChange: (Int) -> Unit) {
+    val steps = 100 / ART_OPACITY_STEP
+    fun toPercent(pos: Float) = clampArtOpacity(pos.roundToInt() * ART_OPACITY_STEP)
+    var pos by remember(percent) { mutableFloatStateOf(percent.toFloat() / ART_OPACITY_STEP) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.dash_layout_card_art_opacity), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.dash_layout_percent_value, toPercent(pos)), style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = pos,
+            onValueChange = { pos = it },
+            onValueChangeFinished = { val p = toPercent(pos); if (p != percent) onChange(p) },
+            valueRange = 1f..steps.toFloat(),
+            steps = steps - 2,
+        )
+    }
+}
+
+/**
+ * A thin bar on the right edge while [state]'s content is taller than its box, so it's clear there is
+ * more below. Goes before [verticalScroll] in the chain, so it's drawn over the box, not the content.
+ */
+@Composable
+private fun Modifier.scrollbar(state: ScrollState): Modifier {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    return drawWithContent {
+        drawContent()
+        val max = state.maxValue
+        if (max <= 0 || max == Int.MAX_VALUE) return@drawWithContent
+        val view = size.height
+        val thumb = (view * view / (view + max)).coerceAtLeast(32.dp.toPx())
+        val top = (view - thumb) * state.value / max
+        val w = 4.dp.toPx()
+        drawRoundRect(color, Offset(size.width - w, top), Size(w, thumb), CornerRadius(w / 2))
+    }
+}
 
 /** Per-card padding inside its slot: 0 ("None") to [MAX_CARD_PAD] dp in steps of [CARD_PAD_STEP]. */
 @Composable

@@ -484,9 +484,10 @@ internal fun VisualizerCard(state: CarUiState, actions: CarActions, modifier: Mo
     val media = state.app(state.nowPlaying?.appId ?: state.activeMediaAppId)
     // A tap opens the full-screen visualizer in the player, or the player where that isn't allowed.
     Card(modifier, onClick = media?.let { { actions.openVisualizer(it) } }) {
-        // The art, faded, behind the bars (the card's option in the layout editor).
-        val art = state.nowPlaying?.art?.takeIf { LocalCardArt.current }
-        if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.3f)
+        // The art over the card's background and under the bars, as strong as set in the layout editor.
+        val artAlpha = LocalCardArt.current
+        val art = state.nowPlaying?.art?.takeIf { artAlpha > 0f }
+        if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = artAlpha)
         LocalDashCardHooks.current.visualizer(Modifier.fillMaxSize().padding(12.dp), LocalCardChannel.current, LocalCardBars.current)
         // What's playing, small, so the card says what it is between songs and in quiet parts.
         state.nowPlaying?.let { np ->

@@ -37,6 +37,21 @@ class DashCardColorsTest {
     }
 
     @Test
+    fun artStrengthIsSavedAndKeptInRange() {
+        val root = setLeafArtOpacity(setLeafShowArt(tree, "viz", true), "viz", 80)
+        val store = DashLayoutStore().saveLayout(car, NamedDashLayout("a", "A", root), activate = true)
+        val back = DashLayoutStore.fromJson(store.toJson())
+        assertEquals(store, back)
+        assertEquals(80, back.forHeadUnit(car).layouts.single().root.findLeaf("viz")!!.artOpacity)
+        // The default isn't written, so older layouts read back unchanged.
+        assertFalse(DashLayoutStore().saveLayout(car, NamedDashLayout("b", "B", tree), activate = true).toJson().contains("artA"))
+        assertEquals(DEFAULT_ART_OPACITY, tree.findLeaf("viz")!!.artOpacity)
+        assertEquals(ART_OPACITY_STEP, setLeafArtOpacity(tree, "viz", 0).findLeaf("viz")!!.artOpacity)
+        assertEquals(100, setLeafArtOpacity(tree, "viz", 250).findLeaf("viz")!!.artOpacity)
+        assertSame(root, setLeafArtOpacity(root, "viz", 80))
+    }
+
+    @Test
     fun aCardsOwnColourWinsOverItsLayouts() {
         assertEquals(1, resolveCardColor(1, 2))
         assertEquals(2, resolveCardColor(null, 2))
