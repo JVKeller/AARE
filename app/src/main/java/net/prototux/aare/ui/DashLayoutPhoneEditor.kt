@@ -87,6 +87,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import android.content.SharedPreferences
@@ -1085,7 +1086,7 @@ internal fun PhoneLayoutEditorContent(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            // 4. Segmented button: Card | Layout.
+            // 4. Segmented button: Layout | Card.
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 PhoneEditorTab.entries.forEachIndexed { idx, item ->
                     SegmentedButton(
@@ -2306,10 +2307,12 @@ private fun Modifier.scrollbar(state: ScrollState): Modifier {
         val max = state.maxValue
         if (max <= 0 || max == Int.MAX_VALUE) return@drawWithContent
         val view = size.height
-        val thumb = (view * view / (view + max)).coerceAtLeast(32.dp.toPx())
+        val thumb = (view * view / (view + max)).coerceIn(minOf(32.dp.toPx(), view), view)
         val top = (view - thumb) * state.value / max
         val w = 4.dp.toPx()
-        drawRoundRect(color, Offset(size.width - w, top), Size(w, thumb), CornerRadius(w / 2))
+        // On the end edge, where the callers leave room for it.
+        val x = if (layoutDirection == LayoutDirection.Rtl) 0f else size.width - w
+        drawRoundRect(color, Offset(x, top), Size(w, thumb), CornerRadius(w / 2))
     }
 }
 
