@@ -210,22 +210,24 @@ object CarFocusVisibility {
  * leaves at the edge.
  *
  * A [floating] pane lies over the others (the call strip): it isn't beside anything, so a tilt
- * reaches it, and leaves it, by the panes' centres instead of their edges.
+ * reaches it, and leaves it, by the panes' centres instead of their edges. An [upFirst] pane (a
+ * banner that is only up for a few seconds) is where a tilt up goes from anywhere, before the
+ * panes above.
  */
-fun Modifier.rotaryArea(tiltWithin: Boolean = false, floating: Boolean = false): Modifier = composed {
+fun Modifier.rotaryArea(tiltWithin: Boolean = false, floating: Boolean = false, upFirst: Boolean = false): Modifier = composed {
     // Entering through a FocusRequester lands on the pane's first item (as the screen's starting
     // focus does); the node's own requestFocus doesn't, a group isn't focusable itself.
     val entry = remember { FocusRequester() }
-    focusRequester(entry) then RotaryAreaElement(entry, tiltWithin, floating)
+    focusRequester(entry) then RotaryAreaElement(entry, tiltWithin, floating, upFirst)
 }
 
-private data class RotaryAreaElement(val entry: FocusRequester, val tiltWithin: Boolean, val floating: Boolean) : ModifierNodeElement<RotaryAreaNode>() {
-    override fun create() = RotaryAreaNode(entry, tiltWithin, floating)
-    override fun update(node: RotaryAreaNode) { node.entry = entry; node.tiltWithin = tiltWithin; node.floating = floating }
+private data class RotaryAreaElement(val entry: FocusRequester, val tiltWithin: Boolean, val floating: Boolean, val upFirst: Boolean) : ModifierNodeElement<RotaryAreaNode>() {
+    override fun create() = RotaryAreaNode(entry, tiltWithin, floating, upFirst)
+    override fun update(node: RotaryAreaNode) { node.entry = entry; node.tiltWithin = tiltWithin; node.floating = floating; node.upFirst = upFirst }
 }
 
 /** A focus group whose focus state reads synchronously, unlike onFocusChanged's (dispatched later). */
-internal class RotaryAreaNode(var entry: FocusRequester, var tiltWithin: Boolean = false, var floating: Boolean = false) : DelegatingNode(), GlobalPositionAwareModifierNode, TraversableNode {
+internal class RotaryAreaNode(var entry: FocusRequester, var tiltWithin: Boolean = false, var floating: Boolean = false, var upFirst: Boolean = false) : DelegatingNode(), GlobalPositionAwareModifierNode, TraversableNode {
     val target = delegate(FocusTargetModifierNode(Focusability.Never))
     val hasFocus: Boolean get() = isAttached && target.focusState.hasFocus
     var bounds: Rect = Rect.Zero
@@ -265,6 +267,8 @@ internal object RotaryAreas {
         if (f.isEmpty) return emptyList()
         val outer = parents()
         val candidates = areas.filter { it !== from && it.isAttached && it !in outer && !it.bounds.isEmpty }
+        // A banner: a tilt up goes straight to it, wherever the knob is.
+        val first = if (dir == FocusDirection.Up) candidates.filter { it.upFirst } else emptyList()
         fun score(a: RotaryAreaNode, byCentre: Boolean): Float? {
             val b = a.bounds
             val (gap, off) = when (dir) {
@@ -280,7 +284,7 @@ internal object RotaryAreas {
         val (overlapping, beside) = candidates.partition { from.floating || it.floating }
         fun ranked(list: List<RotaryAreaNode>, byCentre: Boolean) =
             list.mapNotNull { a -> score(a, byCentre)?.let { a to it } }.sortedBy { it.second }.map { it.first }
-        return ranked(beside, false) + ranked(overlapping, true)
+        return first + (ranked(beside, false) + ranked(overlapping, true)).filter { it !in first }
     }
 }
 
@@ -366,7 +370,10 @@ private fun tiltToPane(type: KeyEventType, dir: FocusDirection): Boolean {
     // A keyboard: the tilt moves to the next key, and past its edge to whatever is that way.
     if (from.tiltWithin) return false
     val panes = RotaryAreas.beside(from, dir)
-    if (panes.isEmpty()) return false
+    if (panes.isEmpty()) {
+        if (type == KeyEventType.KeyDown) Log.d("AareFocus", "knob tilt $dir: no pane that way")
+        return false
+    }
     if (type != KeyEventType.KeyDown) return true
     CarFocusVisibility.knobMoves++
     // The nearest pane with something to focus (a card with no buttons can't take it).

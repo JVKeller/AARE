@@ -1047,9 +1047,9 @@ internal fun NoticeOverlay(state: CarUiState, actions: CarActions, modifier: Mod
         actions.dismissNotice(notice)
     }
     Row(
-        // Floats over the screen like the call strip: a knob tilt reaches it by its centre.
+        // Floats over the screen like the call strip; a knob tilt up goes straight to it from anywhere.
         modifier.padding(16.dp).fillMaxWidth(0.6f).onFocusChanged { focused = it.hasFocus }
-            .clip(MaterialTheme.shapes.large).rotaryArea(floating = true)
+            .clip(MaterialTheme.shapes.large).rotaryArea(floating = true, upFirst = true)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
