@@ -958,10 +958,13 @@ class DashLayoutTest {
     }
 
     @Test
-    fun theRailButtonFollowsItsSettingAndTheDashboard() {
+    fun theRailButtonFollowsItsSettingOnEveryScreen() {
         val state = carWithLayouts(NamedDashLayout("a", "A", DashNode.Leaf("map", DashCard.MAP.id)))
         assertFalse(state.showsLayoutButton())
         state.dashboardLayoutButton = true
+        assertTrue(state.showsLayoutButton())
+        // In an app or the app list too: a press goes to the dashboard first.
+        state.screen = CarScreen.Launcher
         assertTrue(state.showsLayoutButton())
         state.layout = CarLayout.CLASSIC
         assertFalse(state.showsLayoutButton())
