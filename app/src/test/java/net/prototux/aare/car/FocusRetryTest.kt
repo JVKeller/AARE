@@ -116,4 +116,23 @@ class FocusRetryTest {
         }
         assertEquals(FocusRetry.Action.GiveUp(asked = 16), retry.due(at))
     }
+
+    @Test
+    fun aRefusalIsAskedAgainAFewTimes() {
+        retry.onRequested(0)
+        for (n in 1..3) {
+            retry.onAnswered()
+            val at = n * 10_000L
+            assert(retry.onRefused(at))
+            assertEquals(at + 2_000, retry.nextCheckAtMs())
+            assertEquals(FocusRetry.Action.Ask, retry.due(at + 2_000))
+        }
+        retry.onAnswered()
+        assert(!retry.onRefused(40_000))
+        assertNull(retry.nextCheckAtMs())
+        // A new request starts the count again.
+        retry.onRequested(50_000)
+        retry.onAnswered()
+        assert(retry.onRefused(50_100))
+    }
 }

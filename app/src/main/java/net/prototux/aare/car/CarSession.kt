@@ -487,9 +487,18 @@ class CarSession(
     override fun onAudioFocus(session: AapSession, notification: AudioFocusNotification) {
         // Any word from the car on focus, an answer or its own decision (radio, a call), ends the
         // asking. Before mediaFocus changes, which a check reads.
-        val asked = synchronized(focusLock) { mediaFocusRetry.onAnswered().also { scheduleFocusCheck() } }
-        if (asked != null) DiagLog.add("audio focus: the car answered after $asked asks")
         val state = notification.focusState
+        // A plain LOSS answering the music's own request, still wanted: the car said no for now.
+        val refused = !notification.unsolicited && !guidancePlaying && mediaPlaying && state == AudioFocusStateType.AUDIO_FOCUS_STATE_LOSS
+        var askAgain = false
+        val asked = synchronized(focusLock) {
+            mediaFocusRetry.onAnswered().also {
+                if (refused) askAgain = mediaFocusRetry.onRefused(SystemClock.uptimeMillis())
+                scheduleFocusCheck()
+            }
+        }
+        if (asked != null) DiagLog.add("audio focus: the car answered after $asked asks")
+        if (refused) DiagLog.add(if (askAgain) "audio focus: the car refused the music, asking again shortly" else "audio focus: the car refused the music again, not asking any more")
         if (!notification.unsolicited && guidancePlaying) {
             // A call or the car's own source taking over arrives as LOSS_TRANSIENT: not a grant.
             guidanceAnswered = state != AudioFocusStateType.AUDIO_FOCUS_STATE_LOSS_TRANSIENT
