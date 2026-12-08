@@ -177,16 +177,16 @@ internal fun VideoFloating(
         var dragging by remember { mutableStateOf(false) }
         // Growing or shrinking keeps it in its corner; not under a finger, nor while gliding to another.
         LaunchedEffect(maxX, maxY) { if (!dragging && !pos.isRunning) pos.snapTo(rest()) }
-        // Moved by the knob: glide there, then settle where the size has got to meanwhile.
-        LaunchedEffect(VideoFloatingPlace.corner) {
-            pos.animateTo(rest(), spring(dampingRatio = 0.8f, stiffness = 400f))
-            pos.snapTo(rest())
-        }
         val dragMaxX by androidx.compose.runtime.rememberUpdatedState(maxX)
         val dragMaxY by androidx.compose.runtime.rememberUpdatedState(maxY)
         val dockNow by androidx.compose.runtime.rememberUpdatedState(onDock)
         // For the drag handler, which outlives this composition: reads the size as it is now.
         fun restNow() = Offset(if (VideoFloatingPlace.right) dragMaxX else 0f, if (VideoFloatingPlace.bottom) dragMaxY else 0f)
+        // Moved by the knob: glide there, then settle where the size has got to meanwhile.
+        LaunchedEffect(VideoFloatingPlace.corner) {
+            pos.animateTo(restNow(), spring(dampingRatio = 0.8f, stiffness = 400f))
+            pos.snapTo(restNow())
+        }
         // How far the finger pushed on past the left (negative) or right edge, in pixels.
         var push by remember { mutableStateOf(0f) }
 
@@ -204,7 +204,7 @@ internal fun VideoFloating(
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { push = 0f; dragging = true },
-                        onDragCancel = { dragging = false; scope.launch { pos.animateTo(restNow()) } },
+                        onDragCancel = { dragging = false; scope.launch { pos.animateTo(restNow()); pos.snapTo(restNow()) } },
                         onDrag = { change, amount ->
                             change.consume()
                             val x = pos.value.x + amount.x
@@ -221,7 +221,7 @@ internal fun VideoFloating(
                             if (kotlin.math.abs(push) > with(density) { DOCK_PUSH.toPx() } && dockNow()) return@detectDragGestures
                             VideoFloatingPlace.right = p.x > dragMaxX / 2
                             VideoFloatingPlace.bottom = p.y > dragMaxY / 2
-                            scope.launch { pos.animateTo(restNow(), spring(dampingRatio = 0.75f, stiffness = 400f)) }
+                            scope.launch { pos.animateTo(restNow(), spring(dampingRatio = 0.75f, stiffness = 400f)); pos.snapTo(restNow()) }
                         },
                     )
                 },
