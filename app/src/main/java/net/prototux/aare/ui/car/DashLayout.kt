@@ -66,6 +66,9 @@ internal sealed interface DashNode {
         val barColors: String? = null,
         /** Space around the card inside its slot, so one card can stand apart (dp, 0..[MAX_CARD_PAD]). */
         val padDp: Int = 0,
+        /** A line around the card: its colour (ARGB) and width ([borderDp], 0..[MAX_CARD_BORDER]); none without both. */
+        val borderArgb: Int? = null,
+        val borderDp: Int = 0,
     ) : DashNode {
         init {
             require(id.isNotBlank()) { "Leaf id must not be blank" }
@@ -819,6 +822,25 @@ internal fun clampCardPad(dp: Int): Int = dp.coerceIn(0, MAX_CARD_PAD)
 internal fun DashRect.padded(padDp: Int): DashRect {
     val p = minOf(clampCardPad(padDp).toFloat(), minOf(width, height) / 4f).coerceAtLeast(0f)
     return DashRect(left + p, top + p, width - 2 * p, height - 2 * p)
+}
+
+/** The widest line around a card (dp), and the width a first colour picks. */
+internal const val MAX_CARD_BORDER = 8
+internal const val DEFAULT_CARD_BORDER = 2
+
+internal fun clampCardBorder(dp: Int): Int = dp.coerceIn(0, MAX_CARD_BORDER)
+
+/** Sets the line around [leafId] (see [DashNode.Leaf.borderArgb]); a null colour or 0 dp: none. */
+internal fun setLeafBorder(root: DashNode, leafId: String, colorArgb: Int?, widthDp: Int): DashNode {
+    val current = root.findLeaf(leafId) ?: return root
+    val w = if (colorArgb == null) 0 else clampCardBorder(widthDp)
+    val c = colorArgb.takeIf { w > 0 }
+    if (current.borderArgb == c && current.borderDp == w) return root
+    fun rewrite(node: DashNode): DashNode = when (node) {
+        is DashNode.Leaf -> if (node.id == leafId) node.copy(borderArgb = c, borderDp = w) else node
+        is DashNode.Split -> node.copy(children = node.children.map(::rewrite))
+    }
+    return rewrite(root)
 }
 
 internal fun setLeafPad(root: DashNode, leafId: String, padDp: Int): DashNode {

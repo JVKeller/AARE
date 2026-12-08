@@ -741,6 +741,10 @@ internal fun Dashboard(
                             if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = card.height < 140f)
                             else EmptyCard(leaf.cardId, Modifier.fillMaxSize())
                         }
+                        val border = leaf.borderArgb
+                        if (border != null && leaf.borderDp > 0) {
+                            Box(Modifier.fillMaxSize().border((leaf.borderDp * k).dp, Color(border), cardShape(corner, themeRadius)))
+                        }
                         if (editor != null) EditorVeil(editor, leaf, i, card, geometry)
                     }
                 }

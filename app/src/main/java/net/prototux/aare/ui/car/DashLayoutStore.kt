@@ -448,6 +448,7 @@ internal data class DashLayoutStore(
                 .apply { node.imageId?.let { put("img", it) } }
                 .apply { when (node.channel) { Mix.LEFT -> put("ch", "l"); Mix.RIGHT -> put("ch", "r"); Mix.MONO -> Unit } }
                 .apply { node.barColors?.let { put("bars", it) } }
+                .apply { node.borderArgb?.let { if (node.borderDp > 0) { put("bd", encodeColor(it)); put("bdW", node.borderDp) } } }
                 .apply { if (node.padDp > 0) put("pad", node.padDp) }
             is DashNode.Split -> {
                 val weights = JSONArray()
@@ -486,7 +487,9 @@ internal data class DashLayoutStore(
                         imageId = obj.optNonBlankString("img")?.takeIf(::validCardImageId),
                         channel = when (obj.optString("ch")) { "l" -> Mix.LEFT; "r" -> Mix.RIGHT; else -> Mix.MONO },
                         barColors = obj.optNonBlankString("bars")?.takeIf(::validBarColors),
-                        padDp = clampCardPad(obj.optInt("pad", 0)))
+                        padDp = clampCardPad(obj.optInt("pad", 0)),
+                        borderArgb = decodeColor(obj.opt("bd"))?.takeIf { clampCardBorder(obj.optInt("bdW", 0)) > 0 },
+                        borderDp = if (decodeColor(obj.opt("bd")) == null) 0 else clampCardBorder(obj.optInt("bdW", 0)))
                 }
                 "h", "v" -> {
                     val axis = if (obj.optString("t") == "h") SplitAxis.HORIZONTAL else SplitAxis.VERTICAL

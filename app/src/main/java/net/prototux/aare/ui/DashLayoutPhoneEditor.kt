@@ -39,6 +39,9 @@ import net.prototux.aare.ui.car.setLeafColor
 import net.prototux.aare.ui.car.setLeafCorner
 import net.prototux.aare.ui.car.setLeafImage
 import net.prototux.aare.ui.car.setLeafPad
+import net.prototux.aare.ui.car.setLeafBorder
+import net.prototux.aare.ui.car.MAX_CARD_BORDER
+import net.prototux.aare.ui.car.DEFAULT_CARD_BORDER
 import net.prototux.aare.ui.car.setLeafShowArt
 import net.prototux.aare.ui.car.setLeafArtOpacity
 import net.prototux.aare.ui.car.ART_OPACITY_STEP
@@ -1463,6 +1466,7 @@ internal fun PhoneLayoutEditorContent(
             onBarColorsChange = { bars -> applyTree(setLeafBarColors(tree, styleLeaf.id, bars), selectLeaf = styleLeaf.id) },
             onShowArtChange = { show -> applyTree(setLeafShowArt(tree, styleLeaf.id, show), selectLeaf = styleLeaf.id) },
             onArtOpacityChange = { p -> applyTree(setLeafArtOpacity(tree, styleLeaf.id, p), selectLeaf = styleLeaf.id) },
+            onBorderChange = { argb, w -> applyTree(setLeafBorder(tree, styleLeaf.id, argb, w), selectLeaf = styleLeaf.id) },
             onDismiss = { cardStyleOpen = false },
         )
     }
@@ -2202,6 +2206,7 @@ private fun CardStyleDialog(
     onBarColorsChange: (String?) -> Unit,
     onShowArtChange: (Boolean) -> Unit,
     onArtOpacityChange: (Int) -> Unit,
+    onBorderChange: (Int?, Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -2258,6 +2263,8 @@ private fun CardStyleDialog(
                 }
                 CardCornerOptions(leaf.cornerDp, layoutCornerDp, onCornerChange)
                 CardPadSlider(leaf.padDp, onPadChange)
+                HorizontalDivider()
+                CardBorderPicker(leaf.borderArgb, leaf.borderDp, onBorderChange)
                 if (leaf.cardId == DashCard.VISUALIZER.id) {
                     HorizontalDivider()
                     VisualizerChannelPicker(leaf.channel, onChannelChange)
@@ -2313,6 +2320,34 @@ private fun Modifier.scrollbar(state: ScrollState): Modifier {
         // On the end edge, where the callers leave room for it.
         val x = if (layoutDirection == LayoutDirection.Rtl) 0f else size.width - w
         drawRoundRect(color, Offset(x, top), Size(w, thumb), CornerRadius(w / 2))
+    }
+}
+
+/** The line around a card: none or a colour, then its width (1..[MAX_CARD_BORDER] dp). */
+@Composable
+private fun CardBorderPicker(colorArgb: Int?, widthDp: Int, onChange: (Int?, Int) -> Unit) {
+    val on = colorArgb != null && widthDp > 0
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.dash_layout_card_border_title), style = MaterialTheme.typography.titleSmall)
+        FilterChip(selected = !on, onClick = { onChange(null, 0) }, label = { Text(stringResource(R.string.dash_layout_card_pad_none)) })
+        ColorSwatchGrid(colorArgb = colorArgb.takeIf { on }, onSelect = { swatch ->
+            onChange(swatch or (0xFF shl 24), if (on) widthDp else DEFAULT_CARD_BORDER)
+        })
+        if (on) {
+            var pos by remember(widthDp) { mutableFloatStateOf(widthDp.toFloat()) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.dash_layout_card_border_width), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.dash_layout_spacing_value, pos.roundToInt()), style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            Slider(
+                value = pos,
+                onValueChange = { pos = it },
+                onValueChangeFinished = { val w = pos.roundToInt(); if (w != widthDp) onChange(colorArgb, w) },
+                valueRange = 1f..MAX_CARD_BORDER.toFloat(),
+                steps = MAX_CARD_BORDER - 2,
+            )
+        }
     }
 }
 
