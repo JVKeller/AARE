@@ -135,4 +135,25 @@ class FocusRetryTest {
         retry.onAnswered()
         assert(retry.onRefused(50_100))
     }
+
+    @Test
+    fun aGrantCountsRefusalsFromZeroAgain() {
+        retry.onRequested(0)
+        repeat(3) { retry.onAnswered(); assert(retry.onRefused(1_000)); retry.onAnswered(); retry.onGranted() }
+        retry.onAnswered()
+        assert(retry.onRefused(9_000))
+    }
+
+    @Test
+    fun theAnswerToARearmsReleaseIsMarkedOnce() {
+        retry.onRequested(0)
+        assert(retry.awaitingAnswer)
+        assertEquals(FocusRetry.Action.Ask, retry.due(1_000))
+        assert(!retry.takeRearmRelease())
+        assertEquals(FocusRetry.Action.Rearm, retry.due(3_000))
+        assert(retry.takeRearmRelease())
+        assert(!retry.takeRearmRelease())
+        retry.onAnswered()
+        assert(!retry.awaitingAnswer)
+    }
 }

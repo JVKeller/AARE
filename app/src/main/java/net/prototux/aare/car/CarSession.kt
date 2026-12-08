@@ -488,12 +488,17 @@ class CarSession(
         // Any word from the car on focus, an answer or its own decision (radio, a call), ends the
         // asking. Before mediaFocus changes, which a check reads.
         val state = notification.focusState
-        // A plain LOSS answering the music's own request, still wanted: the car said no for now.
-        val refused = !notification.unsolicited && !guidancePlaying && mediaPlaying && state == AudioFocusStateType.AUDIO_FOCUS_STATE_LOSS
+        var refused = false
         var askAgain = false
         val asked = synchronized(focusLock) {
+            // A plain LOSS answering the music's own pending request, still wanted: the car said no
+            // for now. Not a LOSS nobody asked for (a car that leaves out "unsolicited"), nor the
+            // answer to a rearm's RELEASE. Under the lock, as the music stopping withdraws the request.
+            refused = !notification.unsolicited && !guidancePlaying && mediaPlaying && mediaFocusRetry.awaitingAnswer &&
+                state == AudioFocusStateType.AUDIO_FOCUS_STATE_LOSS && !mediaFocusRetry.takeRearmRelease()
             mediaFocusRetry.onAnswered().also {
                 if (refused) askAgain = mediaFocusRetry.onRefused(SystemClock.uptimeMillis())
+                if (mediaAllowed(state, gainTransientIsMedia = false)) mediaFocusRetry.onGranted()
                 scheduleFocusCheck()
             }
         }
@@ -1502,8 +1507,8 @@ class CarSession(
     /** Music: full focus while it plays. */
     private val mediaFocusRequests = object : CarAudioOut.Focus {
         override fun request(playing: Boolean) {
-            mediaPlaying = playing
             synchronized(focusLock) {
+                mediaPlaying = playing
                 if (playing) mediaFocusRetry.onRequested(SystemClock.uptimeMillis()) else mediaFocusRetry.onWithdrawn()
                 scheduleFocusCheck()
                 if (playing) aap.requestAudioFocus(AudioFocusRequestType.AUDIO_FOCUS_GAIN)

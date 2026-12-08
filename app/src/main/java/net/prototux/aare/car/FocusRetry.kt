@@ -25,12 +25,24 @@ class FocusRetry(
     private var nextAtMs: Long? = null
     private var retries = 0
     private var refusals = 0
+    /** A [Action.Rearm]'s RELEASE is out: its LOSS answer isn't a refusal. */
+    private var rearmRelease = false
 
     fun onRequested(nowMs: Long) {
         retries = 0
         refusals = 0
+        rearmRelease = false
         nextAtMs = nowMs + firstWaitMs
     }
+
+    /** A request is out without an answer yet. */
+    val awaitingAnswer: Boolean get() = nextAtMs != null
+
+    /** The car granted the focus: later refusals count from zero again. */
+    fun onGranted() { refusals = 0 }
+
+    /** Whether a LOSS now answers a [Action.Rearm]'s RELEASE (once). */
+    fun takeRearmRelease(): Boolean = rearmRelease.also { rearmRelease = false }
 
     /**
      * The car answered a request still wanted with a plain LOSS: right after the phone's mic closed
@@ -69,6 +81,7 @@ class FocusRetry(
         }
         retries++
         nextAtMs = nowMs + retryEveryMs
+        if (retries > 1) rearmRelease = true
         return if (retries == 1) Action.Ask else Action.Rearm
     }
 
