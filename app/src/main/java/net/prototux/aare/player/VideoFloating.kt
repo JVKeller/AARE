@@ -232,7 +232,8 @@ internal fun VideoFloating(
                     Text(item.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             } else if (session.mode == VideoSession.Mode.FLOATING) {
-                SessionPicture(VideoFit.FIT, 0, Modifier.fillMaxSize())
+                // Over a map's surface wherever the window floats, see VideoFrame.
+                SessionPicture(VideoFit.FIT, 0, Modifier.fillMaxSize(), overlay = true)
             }
             // The whole window: a tap wakes the buttons, the next opens the full player.
             Box(Modifier.fillMaxSize().carClickable(RoundedCornerShape(16.dp), highlight = false, onLongClick = { moving = true; docking = false }) {
@@ -287,10 +288,10 @@ private fun SmallButton(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 
 private const val FLOAT_BUTTONS_MS = 3_000L
 /** The window's width, a share of the screen, small to large. */
-private val SIZE_SHARES = floatArrayOf(0.16f, 0.22f, 0.3f)
+private val SIZE_SHARES = floatArrayOf(0.22f, 0.3f, 0.4f)
 /** Move mode ends by itself after this long without input. */
 private const val MOVE_IDLE_MS = 8_000L
-private val MIN_WIDTH = 200.dp
+private val MIN_WIDTH = 240.dp
 /** Below this the move hint would run into the move buttons: they say enough on their own. */
 private val MOVE_HINT_MIN_H = 140.dp
 private val MARGIN = 16.dp
