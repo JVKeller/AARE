@@ -1576,6 +1576,8 @@ private fun PhoneLayoutCanvas(
                     isDropTarget -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
                     isSelected && ownColor != null -> BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
                     isSelected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                    // The card's own line, as on the car (selected, the editor's outline shows instead).
+                    leaf.borderArgb != null && leaf.borderDp > 0 -> BorderStroke(maxOf(1.dp, (leaf.borderDp * scale).dp), Color(leaf.borderArgb))
                     else -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
                 }
 

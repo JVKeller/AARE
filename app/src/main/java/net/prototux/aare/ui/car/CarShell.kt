@@ -735,15 +735,12 @@ internal fun Dashboard(
                             LocalCardImage provides image,
                             LocalCardChannel provides leaf.channel,
                             LocalCardBars provides leaf.barColors,
+                            LocalCardBorder provides leaf.borderArgb?.takeIf { leaf.borderDp > 0 }?.let { CardBorder(Color(it), (leaf.borderDp * k).dp) },
                             LocalCardArt provides (if (leaf.showArt && cardTakesArt(leaf.cardId)) leaf.artOpacity / 100f else 0f),
                             LocalCardInset provides cardInsets(corner, card.width, card.height)) {
                             // A strip too low for the full card (a small screen's second card) gets the compact one.
                             if (hasContent(leaf.cardId)) DashSlot(leaf.cardId, leaf.id == primaryMap, state, actions, navMap, Modifier.fillMaxSize(), compact = card.height < 140f)
                             else EmptyCard(leaf.cardId, Modifier.fillMaxSize())
-                        }
-                        val border = leaf.borderArgb
-                        if (border != null && leaf.borderDp > 0) {
-                            Box(Modifier.fillMaxSize().border((leaf.borderDp * k).dp, Color(border), cardShape(corner, themeRadius)))
                         }
                         if (editor != null) EditorVeil(editor, leaf, i, card, geometry)
                     }
@@ -907,6 +904,7 @@ internal fun Card(
     // A background of its own (the layout editor's): the theme's surfaces and text follow it (cardScheme).
     val own = LocalCardColor.current
     val image = LocalCardImage.current
+    val ownBorder = LocalCardBorder.current
     val picture = remember(image) { image?.let(::BitmapPainter) }
     val editing = LocalDashEditing.current
     val knob = !editing && CarFocusVisibility.rotary
@@ -943,6 +941,8 @@ internal fun Card(
                 .let { if (border > 0.dp) it.border(border, MaterialTheme.colorScheme.outline, shape) else it }
                 .drawWithContent {
                     drawContent()
+                    // Its own line, over the content, under the knob's glow and ring (half the stroke is clipped off).
+                    if (ownBorder != null) drawOutline(shape.createOutline(size, layoutDirection, this), ownBorder.color, style = Stroke(ownBorder.width.toPx() * 2))
                     if (glow > 0f) {
                         val outline = shape.createOutline(size, layoutDirection, this)
                         drawOutline(outline, color.copy(alpha = 0.14f * glow))
@@ -958,7 +958,7 @@ internal fun Card(
                 // Nothing to press: with a knob it still takes the focus, for the glow and so a tilt can land on it.
                 .let { if (knob && onClick == null && !controls) it.focusable() else it },
         ) {
-            CompositionLocalProvider(LocalCardShape provides null, LocalCardColor provides null, LocalCardImage provides null) {
+            CompositionLocalProvider(LocalCardShape provides null, LocalCardColor provides null, LocalCardImage provides null, LocalCardBorder provides null) {
                 // One branch either way, so dragging the opacity doesn't re-create the card's content.
                 val scheme = MaterialTheme.colorScheme
                 val cardScheme = remember(scheme, own) { own?.let { cardScheme(scheme, it) } ?: scheme }
