@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -85,9 +86,9 @@ internal object VideoFloatingPlace {
  * settles in the nearest corner, or, let go against the left or right edge, docks ([onDock]: into
  * a split pane beside the app, or the dashboard's video card) when it can.
  *
- * A tap (or the knob) brings up its buttons for a few seconds: close, play/pause and full screen;
- * a tap on the picture while they show opens the full player ([onExpand]). While driving the
- * picture is hidden, as on the full player, and the sound carries on.
+ * A tap brings up its buttons for a few seconds and doubles its size (as does the knob moving into
+ * it); it shrinks back when they go. A tap on the picture while it's big opens the full player
+ * ([onExpand]). While driving the picture is hidden, as on the full player, and the sound carries on.
  *
  * [insetStart], [insetEnd], [insetBottom]: room kept for the rail.
  */
@@ -113,6 +114,11 @@ internal fun VideoFloating(
     // Move mode (a long press, or the move button): the knob turns it from corner to corner and on
     // to docking, tilting up or down makes it bigger or smaller, and a press puts it there.
     var moving by remember { mutableStateOf(false) }
+    // Big: tapped (until the buttons go) or the knob is in it.
+    var tapped by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(awake) { if (!awake) tapped = false }
+    val big = (tapped && awake) || focused
     var docking by remember { mutableStateOf(false) }
     fun finishMove() {
         moving = false
@@ -158,8 +164,12 @@ internal fun VideoFloating(
 
     BoxWithConstraints(modifier.fillMaxSize().padding(start = insetStart + MARGIN, end = insetEnd + MARGIN, top = MARGIN, bottom = insetBottom + MARGIN)) {
         val density = LocalDensity.current
-        val w = (maxWidth * SIZE_SHARES[VideoFloatingPlace.size]).coerceIn(MIN_WIDTH, maxWidth * 0.6f)
-        val h = w / session.ratio.coerceIn(1f, 2.4f)
+        val ratio = session.ratio.coerceIn(1f, 2.4f)
+        val restW = (maxWidth * SIZE_SHARES[VideoFloatingPlace.size]).coerceIn(MIN_WIDTH, maxWidth * 0.6f)
+        // Twice as wide when big, as far as the screen allows.
+        val target = if (big && !moving) minOf(restW * 2, maxWidth * 0.75f, maxHeight * ratio) else restW
+        val w by androidx.compose.animation.core.animateDpAsState(target, spring(dampingRatio = 0.8f, stiffness = 400f), label = "floatSize")
+        val h = w / ratio
         val maxX = with(density) { (maxWidth - w).toPx() }
         val maxY = with(density) { (maxHeight - h).toPx() }
         fun rest() = Offset(if (VideoFloatingPlace.right) maxX else 0f, if (VideoFloatingPlace.bottom) maxY else 0f)
@@ -180,6 +190,7 @@ internal fun VideoFloating(
                 .background(Color.Black)
                 .border(if (moving) 3.dp else 0.dp, if (moving) androidx.compose.material3.MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp))
                 .rotaryArea(floating = true)
+                .onFocusChanged { focused = it.hasFocus }
                 .pointerInput(maxX, maxY) {
                     detectDragGestures(
                         onDragStart = { push = 0f },
@@ -215,8 +226,8 @@ internal fun VideoFloating(
             Box(Modifier.fillMaxSize().carClickable(RoundedCornerShape(16.dp), highlight = false, onLongClick = { moving = true; docking = false }) {
                 when {
                     moving -> finishMove()
-                    awake -> onExpand()
-                    else -> wokeAt = System.nanoTime()
+                    big -> onExpand()
+                    else -> { tapped = true; wokeAt = System.nanoTime() }
                 }
             })
             if (moving) {
@@ -264,10 +275,10 @@ private fun SmallButton(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 
 private const val FLOAT_BUTTONS_MS = 3_000L
 /** The window's width, a share of the screen, small to large. */
-private val SIZE_SHARES = floatArrayOf(0.22f, 0.3f, 0.42f)
+private val SIZE_SHARES = floatArrayOf(0.16f, 0.22f, 0.3f)
 /** Move mode ends by itself after this long without input. */
 private const val MOVE_IDLE_MS = 8_000L
-private val MIN_WIDTH = 240.dp
+private val MIN_WIDTH = 200.dp
 private val MARGIN = 16.dp
 /** Pushed on this far past the left or right edge, then let go: docks. */
 private val DOCK_PUSH = 56.dp
