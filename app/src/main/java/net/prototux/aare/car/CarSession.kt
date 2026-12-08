@@ -208,7 +208,10 @@ class CarSession(
         runtime.microphone = { sink, stopped -> micRouter.open(sink, stopped) }
         audioManager?.registerAudioRecordingCallback(recordingCallback, main)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            audioManager?.addOnModeChangedListener(context.mainExecutor, modeListener as android.media.AudioManager.OnModeChangedListener)
+            val l = modeListener as android.media.AudioManager.OnModeChangedListener
+            audioManager?.addOnModeChangedListener(context.mainExecutor, l)
+            // Only changes are reported: connecting mid-question counts too.
+            audioManager?.mode?.let { mode -> main.post { l.onModeChanged(mode) } }
         }
         runtime.projection = projection
         runtime.exitToCar = ::exitToCar
@@ -1638,7 +1641,8 @@ class CarSession(
         micRouter.shutdown()
         audioManager?.unregisterAudioRecordingCallback(recordingCallback)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            audioManager?.removeOnModeChangedListener(modeListener as android.media.AudioManager.OnModeChangedListener)
+            // Throws if it never got registered (start() failing early).
+            runCatching { audioManager?.removeOnModeChangedListener(modeListener as android.media.AudioManager.OnModeChangedListener) }
         }
         teardownVideo()
         runtime.stop()
