@@ -73,8 +73,8 @@ private fun Ringing(call: CarCall, actions: CarActions, modifier: Modifier) {
     val answer = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { answer.requestFocus() } }
     Row(
-        // Over the screen like the in-call strip: a tilt reaches it by its centre.
-        modifier.rotaryArea(floating = true).padding(16.dp).widthIn(max = 760.dp).clip(MaterialTheme.shapes.extraLarge)
+        // Over the screen like a banner: a tilt up reaches it from anywhere.
+        modifier.rotaryArea(floating = true, upFirst = true).padding(16.dp).widthIn(max = 760.dp).clip(MaterialTheme.shapes.extraLarge)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
