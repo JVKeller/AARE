@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -85,9 +86,9 @@ internal object VideoFloatingPlace {
  * settles in the nearest corner, or, let go against the left or right edge, docks ([onDock]: into
  * a split pane beside the app, or the dashboard's video card) when it can.
  *
- * A tap (or the knob) brings up its buttons for a few seconds: close, play/pause and full screen;
- * a tap on the picture while they show opens the full player ([onExpand]). While driving the
- * picture is hidden, as on the full player, and the sound carries on.
+ * A tap brings up its buttons for a few seconds and doubles its size (as does the knob moving into
+ * it); it shrinks back when they go. A tap on the picture while it's big opens the full player
+ * ([onExpand]). While driving the picture is hidden, as on the full player, and the sound carries on.
  *
  * [insetStart], [insetEnd], [insetBottom]: room kept for the rail.
  */
@@ -113,6 +114,11 @@ internal fun VideoFloating(
     // Move mode (a long press, or the move button): the knob turns it from corner to corner and on
     // to docking, tilting up or down makes it bigger or smaller, and a press puts it there.
     var moving by remember { mutableStateOf(false) }
+    // Big: tapped (until the buttons go) or the knob is in it.
+    var tapped by remember { mutableStateOf(true) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(awake) { if (!awake) tapped = false }
+    val big = awake && (tapped || (focused && CarFocusVisibility.keyInput))
     var docking by remember { mutableStateOf(false) }
     fun finishMove() {
         moving = false
@@ -158,15 +164,29 @@ internal fun VideoFloating(
 
     BoxWithConstraints(modifier.fillMaxSize().padding(start = insetStart + MARGIN, end = insetEnd + MARGIN, top = MARGIN, bottom = insetBottom + MARGIN)) {
         val density = LocalDensity.current
-        val w = (maxWidth * SIZE_SHARES[VideoFloatingPlace.size]).coerceIn(MIN_WIDTH, maxWidth * 0.6f)
-        val h = w / session.ratio.coerceIn(1f, 2.4f)
+        val ratio = session.ratio.coerceIn(1f, 2.4f)
+        val restW = (maxWidth * SIZE_SHARES[VideoFloatingPlace.size]).coerceIn(MIN_WIDTH, maxWidth * 0.6f)
+        // Twice as wide when big, as far as the screen allows.
+        val target = if (big && !moving) minOf(restW * 2, maxWidth * 0.75f, maxHeight * ratio) else restW
+        val w by androidx.compose.animation.core.animateDpAsState(target, spring(dampingRatio = 0.8f, stiffness = 400f), label = "floatSize")
+        val h = w / ratio
         val maxX = with(density) { (maxWidth - w).toPx() }
         val maxY = with(density) { (maxHeight - h).toPx() }
         fun rest() = Offset(if (VideoFloatingPlace.right) maxX else 0f, if (VideoFloatingPlace.bottom) maxY else 0f)
         val pos = remember { Animatable(rest(), Offset.VectorConverter) }
-        LaunchedEffect(maxX, maxY) { pos.snapTo(rest()) }
-        // Moved by the knob (or resized): glide there.
-        LaunchedEffect(VideoFloatingPlace.corner) { pos.animateTo(rest(), spring(dampingRatio = 0.8f, stiffness = 400f)) }
+        var dragging by remember { mutableStateOf(false) }
+        // Growing or shrinking keeps it in its corner; not under a finger, nor while gliding to another.
+        LaunchedEffect(maxX, maxY) { if (!dragging && !pos.isRunning) pos.snapTo(rest()) }
+        val dragMaxX by androidx.compose.runtime.rememberUpdatedState(maxX)
+        val dragMaxY by androidx.compose.runtime.rememberUpdatedState(maxY)
+        val dockNow by androidx.compose.runtime.rememberUpdatedState(onDock)
+        // For the drag handler, which outlives this composition: reads the size as it is now.
+        fun restNow() = Offset(if (VideoFloatingPlace.right) dragMaxX else 0f, if (VideoFloatingPlace.bottom) dragMaxY else 0f)
+        // Moved by the knob: glide there, then settle where the size has got to meanwhile.
+        LaunchedEffect(VideoFloatingPlace.corner) {
+            pos.animateTo(restNow(), spring(dampingRatio = 0.8f, stiffness = 400f))
+            pos.snapTo(restNow())
+        }
         // How far the finger pushed on past the left (negative) or right edge, in pixels.
         var push by remember { mutableStateOf(0f) }
 
@@ -180,25 +200,28 @@ internal fun VideoFloating(
                 .background(Color.Black)
                 .border(if (moving) 3.dp else 0.dp, if (moving) androidx.compose.material3.MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp))
                 .rotaryArea(floating = true)
-                .pointerInput(maxX, maxY) {
+                .onFocusChanged { focused = it.hasFocus }
+                .pointerInput(Unit) {
                     detectDragGestures(
-                        onDragStart = { push = 0f },
+                        onDragStart = { push = 0f; dragging = true },
+                        onDragCancel = { dragging = false; scope.launch { pos.animateTo(restNow()); pos.snapTo(restNow()) } },
                         onDrag = { change, amount ->
                             change.consume()
                             val x = pos.value.x + amount.x
                             push = when {
                                 x < 0f -> minOf(push, 0f) + x
-                                x > maxX -> maxOf(push, 0f) + (x - maxX)
+                                x > dragMaxX -> maxOf(push, 0f) + (x - dragMaxX)
                                 else -> 0f
                             }
-                            scope.launch { pos.snapTo(Offset(x.coerceIn(0f, maxX), (pos.value.y + amount.y).coerceIn(0f, maxY))) }
+                            scope.launch { pos.snapTo(Offset(x.coerceIn(0f, dragMaxX), (pos.value.y + amount.y).coerceIn(0f, dragMaxY))) }
                         },
                         onDragEnd = {
+                            dragging = false
                             val p = pos.value
-                            if (kotlin.math.abs(push) > with(density) { DOCK_PUSH.toPx() } && onDock()) return@detectDragGestures
-                            VideoFloatingPlace.right = p.x > maxX / 2
-                            VideoFloatingPlace.bottom = p.y > maxY / 2
-                            scope.launch { pos.animateTo(rest(), spring(dampingRatio = 0.75f, stiffness = 400f)) }
+                            if (kotlin.math.abs(push) > with(density) { DOCK_PUSH.toPx() } && dockNow()) return@detectDragGestures
+                            VideoFloatingPlace.right = p.x > dragMaxX / 2
+                            VideoFloatingPlace.bottom = p.y > dragMaxY / 2
+                            scope.launch { pos.animateTo(restNow(), spring(dampingRatio = 0.75f, stiffness = 400f)); pos.snapTo(restNow()) }
                         },
                     )
                 },
@@ -215,13 +238,13 @@ internal fun VideoFloating(
             Box(Modifier.fillMaxSize().carClickable(RoundedCornerShape(16.dp), highlight = false, onLongClick = { moving = true; docking = false }) {
                 when {
                     moving -> finishMove()
-                    awake -> onExpand()
-                    else -> wokeAt = System.nanoTime()
+                    big -> onExpand()
+                    else -> { tapped = true; wokeAt = System.nanoTime() }
                 }
             })
             if (moving) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))) {
-                    Text(if (docking) dockLabel.orEmpty() else stringResource(R.string.video_floating_move_hint),
+                    if (h >= MOVE_HINT_MIN_H) Text(if (docking) dockLabel.orEmpty() else stringResource(R.string.video_floating_move_hint),
                         color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
                         modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp))
@@ -233,7 +256,7 @@ internal fun VideoFloating(
                     }
                 }
             }
-            AnimatedVisibility(awake && !moving, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            AnimatedVisibility(big && !moving, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
                     SmallButton(Icons.Rounded.Close, stringResource(R.string.video_floating_close), Modifier.align(Alignment.TopEnd).padding(6.dp)) { session.close() }
                     SmallButton(Icons.Rounded.OpenInFull, stringResource(R.string.video_floating_expand), Modifier.align(Alignment.TopStart).padding(6.dp), onClick = onExpand)
@@ -264,10 +287,12 @@ private fun SmallButton(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 
 private const val FLOAT_BUTTONS_MS = 3_000L
 /** The window's width, a share of the screen, small to large. */
-private val SIZE_SHARES = floatArrayOf(0.22f, 0.3f, 0.42f)
+private val SIZE_SHARES = floatArrayOf(0.16f, 0.22f, 0.3f)
 /** Move mode ends by itself after this long without input. */
 private const val MOVE_IDLE_MS = 8_000L
-private val MIN_WIDTH = 240.dp
+private val MIN_WIDTH = 200.dp
+/** Below this the move hint would run into the move buttons: they say enough on their own. */
+private val MOVE_HINT_MIN_H = 140.dp
 private val MARGIN = 16.dp
 /** Pushed on this far past the left or right edge, then let go: docks. */
 private val DOCK_PUSH = 56.dp

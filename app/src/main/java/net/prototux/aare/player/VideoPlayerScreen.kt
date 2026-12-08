@@ -112,7 +112,7 @@ data class VideoItem(val uri: String, val title: String, val subtitle: String? =
  * Like Android Auto, the picture is for parked use only: while driving it is hidden behind a
  * notice and the sound carries on (a film becomes an audiobook). Knob: turning moves between the
  * on-screen buttons (back 10 s, play/pause, forward 10 s, the sound sync) and pressing presses the
- * one in focus. On the progress bar, turning (or tilting left and right) scrubs: 10 s a click,
+ * one in focus. On the progress bar, a press starts scrubbing (another press ends it): turning (or tilting left and right) then scrubs: 10 s a click,
  * building up slowly while the clicks keep coming (see scrub); touch taps or drags it. With the controls hidden, the first turn or press only shows them, focus on
  * play/pause. The car's media keys play, pause and seek. Back closes the video ([onClose]).
  *
@@ -166,8 +166,10 @@ fun VideoPlayerScreen(
     /** Zoom in percent of the fitted picture, 0 for just filling the screen; [fillPct] is what that is now. */
     var zoomPct by remember { mutableIntStateOf(settings.videoZoomPct) }
     var fillPct by remember { mutableIntStateOf(100) }
-    /** The knob is on the progress bar: turning scrubs. */
+    /** The knob is on the progress bar (a press there starts scrubbing, [barArmed]). */
     var barFocused by remember { mutableStateOf(false) }
+    /** The knob pressed on the progress bar: turning scrubs until another press or the focus leaves. */
+    var barArmed by remember { mutableStateOf(false) }
     var lastScrub by remember { mutableLongStateOf(0L) }
     /** Clicks in a row the same way (each within [SCRUB_STREAK_MS] of the last): the step grows with it. */
     var scrubStreak by remember { mutableIntStateOf(0) }
@@ -236,7 +238,8 @@ fun VideoPlayerScreen(
 
     // Keyed on the player: the keys must drive this video's player, not a released one.
     DisposableEffect(player) {
-        val back: () -> Boolean = { onClose(); true }
+        // Scrubbing: Back only stops that.
+        val back: () -> Boolean = { if (barArmed) { barArmed = false; pokes++ } else onClose(); true }
         runtime.screenBack = back
         val input = object : CarRuntime.CarScreenInput {
             override fun onKey(code: Int, down: Boolean, longPress: Boolean): Boolean {
@@ -244,8 +247,13 @@ fun VideoPlayerScreen(
                     // Controls showing: the knob presses and moves between the buttons (the focus).
                     if (controls || driving) {
                         pokes++
-                        // On the progress bar, left and right scrub too.
-                        if (barFocused && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                        // On the progress bar, a press starts or ends scrubbing.
+                        if (barFocused && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                            if (!down) barArmed = !barArmed
+                            return true
+                        }
+                        // Scrubbing: left and right scrub too.
+                        if (barArmed && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
                             if (down) scrub(if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
                             return true
                         }
@@ -272,7 +280,7 @@ fun VideoPlayerScreen(
             override fun onRotary(delta: Int): Boolean {
                 val shown = controls || driving
                 pokes++
-                if (shown && barFocused) { scrub(delta); return true }
+                if (shown && barArmed) { scrub(delta); return true }
                 return !shown
             }
         }
@@ -299,7 +307,7 @@ fun VideoPlayerScreen(
         var islandSize by remember { mutableStateOf(IntSize.Zero) }
         AnimatedVisibility(controls || driving, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Controls(item, playing, position, duration, syncMs, fit, if (zoomPct > 0) zoomPct else fillPct, onZoom = ::zoomBy, onBack = onClose, onSync = ::nudgeSync, onFit = ::nextFit,
-                onSeekTo = ::seekTo, onBarFocus = { barFocused = it }, playFocus = playFocus, islandSize = islandSize, knob = knob)
+                onSeekTo = ::seekTo, onBarFocus = { barFocused = it; if (!it) barArmed = false }, barArmed = barArmed, playFocus = playFocus, islandSize = islandSize, knob = knob)
         }
         VideoIsland(controls || driving, playing, item.live, onStep, onPlayPause = ::playPause, onSeek = ::seek, playFocus = playFocus, knob = knob,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).onSizeChanged { islandSize = it })
@@ -310,7 +318,7 @@ fun VideoPlayerScreen(
 private fun Controls(
     item: VideoItem, playing: Boolean, position: Long, duration: Long, syncMs: Int, fit: VideoFit, zoomShown: Int, onZoom: (Int) -> Unit,
     onBack: () -> Unit, onSync: (Int) -> Unit, onFit: () -> Unit,
-    onSeekTo: (Long) -> Unit, onBarFocus: (Boolean) -> Unit, playFocus: FocusRequester, islandSize: IntSize, knob: VideoKnobOrder,
+    onSeekTo: (Long) -> Unit, onBarFocus: (Boolean) -> Unit, barArmed: Boolean, playFocus: FocusRequester, islandSize: IntSize, knob: VideoKnobOrder,
 ) {
     // The controls leaving take the focus with them.
     DisposableEffect(Unit) { onDispose { onBarFocus(false) } }
@@ -340,7 +348,7 @@ private fun Controls(
                 Text(stringResource(R.string.live_tv_live), color = Color.White, style = MaterialTheme.typography.labelLarge)
             } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(formatTime(position), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                SeekBar(position, duration, onSeekTo, onBarFocus, Modifier.weight(1f).padding(horizontal = 12.dp))
+                SeekBar(position, duration, barArmed, onSeekTo, onBarFocus, Modifier.weight(1f).padding(horizontal = 12.dp))
                 Text(if (duration > 0) formatTime(duration) else "--:--", color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -411,11 +419,11 @@ private fun VideoIsland(shown: Boolean, playing: Boolean, live: Boolean, onStep:
 }
 
 /**
- * The progress bar, which the knob can land on (highlighted, thicker, with a thumb) to scrub; a
- * tap or a drag seeks there by touch.
+ * The progress bar, which the knob can land on (highlighted); a press [armed] it (thicker, with a
+ * thumb) to scrub. A tap or a drag seeks there by touch.
  */
 @Composable
-private fun SeekBar(position: Long, duration: Long, onSeekTo: (Long) -> Unit, onFocus: (Boolean) -> Unit, modifier: Modifier) {
+private fun SeekBar(position: Long, duration: Long, armed: Boolean, onSeekTo: (Long) -> Unit, onFocus: (Boolean) -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val track = Color.White.copy(alpha = 0.3f)
@@ -432,10 +440,10 @@ private fun SeekBar(position: Long, duration: Long, onSeekTo: (Long) -> Unit, on
         val y = size.height / 2
         val inset = 12.dp.toPx()
         val w = size.width - 2 * inset
-        val stroke = (if (focused) 8.dp else 4.dp).toPx()
+        val stroke = (if (focused && armed) 8.dp else 4.dp).toPx()
         drawLine(track, Offset(inset, y), Offset(inset + w, y), strokeWidth = stroke, cap = StrokeCap.Round)
         drawLine(fill, Offset(inset, y), Offset(inset + w * fraction, y), strokeWidth = stroke, cap = StrokeCap.Round)
-        if (focused) drawCircle(Color.White, radius = 10.dp.toPx(), center = Offset(inset + w * fraction, y))
+        if (focused && armed) drawCircle(Color.White, radius = 10.dp.toPx(), center = Offset(inset + w * fraction, y))
     }
 }
 
