@@ -57,6 +57,26 @@ class DashCardColorsTest {
     }
 
     @Test
+    fun aBorderIsSavedAndKeptInRange() {
+        val root = setLeafBorder(tree, "viz", 0xFF2196F3.toInt(), 3)
+        val store = DashLayoutStore().saveLayout(car, NamedDashLayout("a", "A", root), activate = true)
+        val back = DashLayoutStore.fromJson(store.toJson())
+        assertEquals(store, back)
+        val leaf = back.forHeadUnit(car).layouts.single().root.findLeaf("viz")!!
+        assertEquals(0xFF2196F3.toInt(), leaf.borderArgb)
+        assertEquals(3, leaf.borderDp)
+        // None: no colour, or no width; neither is written.
+        assertEquals(0, setLeafBorder(root, "viz", null, 3).findLeaf("viz")!!.borderDp)
+        assertNull(setLeafBorder(root, "viz", 0xFF2196F3.toInt(), 0).findLeaf("viz")!!.borderArgb)
+        assertFalse(DashLayoutStore().saveLayout(car, NamedDashLayout("b", "B", tree), activate = true).toJson().contains("\"bd\""))
+        assertEquals(MAX_CARD_BORDER, setLeafBorder(tree, "viz", 0xFF2196F3.toInt(), 99).findLeaf("viz")!!.borderDp)
+        assertSame(root, setLeafBorder(root, "viz", 0xFF2196F3.toInt(), 3))
+        // A hand-edited width is clamped on read.
+        val json = store.toJson().replace("\"bdW\":3", "\"bdW\":50")
+        assertEquals(MAX_CARD_BORDER, DashLayoutStore.fromJson(json).forHeadUnit(car).layouts.single().root.findLeaf("viz")!!.borderDp)
+    }
+
+    @Test
     fun aCardsOwnColourWinsOverItsLayouts() {
         assertEquals(1, resolveCardColor(1, 2))
         assertEquals(2, resolveCardColor(null, 2))

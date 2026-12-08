@@ -390,6 +390,8 @@
     <string name="dash_layout_color_brightness">Brightness</string>
     <string name="dash_layout_card_show_art">Show album art behind the bars</string>
     <string name="dash_layout_card_art_opacity">Album art strength</string>
+    <string name="dash_layout_card_border_title">Border</string>
+    <string name="dash_layout_card_border_width">Line width</string>
     <string name="dash_layout_card_pad_title">Padding</string>
     <string name="dash_layout_card_pad_none">None</string>
     <string name="dash_layout_viz_channel_title">Channel</string>

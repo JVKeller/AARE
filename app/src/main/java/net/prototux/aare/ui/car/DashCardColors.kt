@@ -17,6 +17,10 @@ internal val LocalCardColor = staticCompositionLocalOf<Color?> { null }
 /** How strongly this card shows the playing track's art (0..1, [DashNode.Leaf.artOpacity]); 0: no art. */
 internal val LocalCardArt = staticCompositionLocalOf { 0f }
 
+/** The line around a dashboard card ([DashNode.Leaf.borderArgb]), drawn by [Card] under the knob's glow; null: none. */
+internal data class CardBorder(val color: androidx.compose.ui.graphics.Color, val width: androidx.compose.ui.unit.Dp)
+internal val LocalCardBorder = staticCompositionLocalOf<CardBorder?> { null }
+
 /** The channel the visualizer card being drawn shows ([DashNode.Leaf.channel]). */
 internal val LocalCardChannel = staticCompositionLocalOf { net.prototux.aare.audio.Mix.MONO }
 
