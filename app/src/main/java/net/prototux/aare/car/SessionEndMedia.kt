@@ -25,15 +25,24 @@ internal fun mediaOnPhoneSpeaker(audioManager: android.media.AudioManager?): Boo
     return runCatching {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             val music = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()
-            audioManager.getAudioDevicesForAttributes(music).all { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            // Empty while a route changes over: not known to be the speaker.
+            val devices = audioManager.getAudioDevicesForAttributes(music)
+            devices.isNotEmpty() && devices.all { it.type in SPEAKERS }
         } else {
             audioManager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).none { it.type in EXTERNAL_OUTPUTS }
         }
     }.getOrDefault(false)
 }
 
+@Suppress("InlinedApi") // plain ints: older phones never report them
+private val SPEAKERS = setOf(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE)
+
+/** Outputs music can go to other than the phone's speaker (not SCO: calls only). */
+@Suppress("InlinedApi") // plain ints: older phones never report them
 private val EXTERNAL_OUTPUTS = setOf(
-    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
+    android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER, android.media.AudioDeviceInfo.TYPE_HEARING_AID,
+    android.media.AudioDeviceInfo.TYPE_USB_ACCESSORY,
     android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
     android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
     android.media.AudioDeviceInfo.TYPE_LINE_ANALOG, android.media.AudioDeviceInfo.TYPE_LINE_DIGITAL,

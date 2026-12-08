@@ -530,7 +530,10 @@ class CarSession(
                     pausedByCar = false
                     pausedForGuidance = false
                     // Still voice typing on the phone, or just stopped: the mic closing resumes instead.
-                    if (resume && (micOpen || pausedByMic)) pausedByMic = true
+                    if (resume && (micOpen || pausedByMic)) {
+                        if (!pausedByMic) speakerAtMicPause = mediaOnPhoneSpeaker(audioManager)
+                        pausedByMic = true
+                    }
                     else if (resume && media.playback.value?.playing != true) media.playPause()
                 }
             }
