@@ -467,11 +467,11 @@ private val KNOB_KEYS = setOf(
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun SessionPicture(fit: VideoFit, zoomPct: Int, modifier: Modifier, onFillPct: (Int) -> Unit = {}) {
+internal fun SessionPicture(fit: VideoFit, zoomPct: Int, modifier: Modifier, overlay: Boolean = false, onFillPct: (Int) -> Unit = {}) {
     val player = VideoSession.player
     val ratio = VideoSession.ratio
     AndroidView(
-        factory = { ctx -> VideoFrame(ctx) },
+        factory = { ctx -> VideoFrame(ctx, overlay) },
         update = { f ->
             f.ratio = ratio; f.fit = fit; f.zoomPct = zoomPct; f.onFillPct = onFillPct
             // A new player (another video): the surface moves to it.

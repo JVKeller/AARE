@@ -165,13 +165,17 @@ internal fun VideoFloating(
     BoxWithConstraints(modifier.fillMaxSize().padding(start = insetStart + MARGIN, end = insetEnd + MARGIN, top = MARGIN, bottom = insetBottom + MARGIN)) {
         val density = LocalDensity.current
         val ratio = session.ratio.coerceIn(1f, 2.4f)
-        val restW = (maxWidth * SIZE_SHARES[VideoFloatingPlace.size]).coerceIn(MIN_WIDTH, maxWidth * 0.6f)
+        // Never taller than the screen (a square video at Large on a wide, short screen), and the
+        // minimum gives way on a narrow one.
+        val maxRestW = minOf(maxWidth * 0.6f, maxHeight * ratio).coerceAtLeast(0.dp)
+        val restW = (maxWidth * SIZE_SHARES[VideoFloatingPlace.size]).coerceIn(minOf(MIN_WIDTH, maxRestW), maxRestW)
         // Twice as wide when big, as far as the screen allows.
         val target = if (big && !moving) minOf(restW * 2, maxWidth * 0.75f, maxHeight * ratio) else restW
         val w by androidx.compose.animation.core.animateDpAsState(target, spring(dampingRatio = 0.8f, stiffness = 400f), label = "floatSize")
         val h = w / ratio
-        val maxX = with(density) { (maxWidth - w).toPx() }
-        val maxY = with(density) { (maxHeight - h).toPx() }
+        // Never below 0: the size spring overshoots a little, and a drag's range must not be empty.
+        val maxX = with(density) { (maxWidth - w).coerceAtLeast(0.dp).toPx() }
+        val maxY = with(density) { (maxHeight - h).coerceAtLeast(0.dp).toPx() }
         fun rest() = Offset(if (VideoFloatingPlace.right) maxX else 0f, if (VideoFloatingPlace.bottom) maxY else 0f)
         val pos = remember { Animatable(rest(), Offset.VectorConverter) }
         var dragging by remember { mutableStateOf(false) }
@@ -232,7 +236,8 @@ internal fun VideoFloating(
                     Text(item.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             } else if (session.mode == VideoSession.Mode.FLOATING) {
-                SessionPicture(VideoFit.FIT, 0, Modifier.fillMaxSize())
+                // Over a map's surface wherever the window floats, see VideoFrame.
+                SessionPicture(VideoFit.FIT, 0, Modifier.fillMaxSize(), overlay = true)
             }
             // The whole window: a tap wakes the buttons, the next opens the full player.
             Box(Modifier.fillMaxSize().carClickable(RoundedCornerShape(16.dp), highlight = false, onLongClick = { moving = true; docking = false }) {
@@ -287,10 +292,10 @@ private fun SmallButton(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 
 private const val FLOAT_BUTTONS_MS = 3_000L
 /** The window's width, a share of the screen, small to large. */
-private val SIZE_SHARES = floatArrayOf(0.16f, 0.22f, 0.3f)
+private val SIZE_SHARES = floatArrayOf(0.22f, 0.3f, 0.4f)
 /** Move mode ends by itself after this long without input. */
 private const val MOVE_IDLE_MS = 8_000L
-private val MIN_WIDTH = 200.dp
+private val MIN_WIDTH = 240.dp
 /** Below this the move hint would run into the move buttons: they say enough on their own. */
 private val MOVE_HINT_MIN_H = 140.dp
 private val MARGIN = 16.dp
