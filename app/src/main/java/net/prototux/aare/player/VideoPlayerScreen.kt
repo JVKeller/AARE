@@ -154,7 +154,7 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
     /** Zoom in percent of the fitted picture, 0 for just filling the screen; [fillPct] is what that is now. */
     var zoomPct by remember { mutableIntStateOf(settings.videoZoomPct) }
     var fillPct by remember { mutableIntStateOf(100) }
-    /** The knob is on the progress bar: turning scrubs. */
+    /** The knob is on the progress bar (a press there starts scrubbing, [barArmed]). */
     var barFocused by remember { mutableStateOf(false) }
     /** The knob pressed on the progress bar: turning scrubs until another press or the focus leaves. */
     var barArmed by remember { mutableStateOf(false) }
@@ -226,7 +226,8 @@ fun VideoPlayerScreen(runtime: CarRuntime, driving: Boolean, item: VideoItem, se
 
     // Keyed on the player: the keys must drive this video's player, not a released one.
     DisposableEffect(player) {
-        val back: () -> Boolean = { onClose(); true }
+        // Scrubbing: Back only stops that.
+        val back: () -> Boolean = { if (barArmed) { barArmed = false; pokes++ } else onClose(); true }
         runtime.screenBack = back
         val input = object : CarRuntime.CarScreenInput {
             override fun onKey(code: Int, down: Boolean, longPress: Boolean): Boolean {
