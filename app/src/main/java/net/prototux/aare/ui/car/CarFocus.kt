@@ -132,7 +132,12 @@ fun Modifier.carAdjustable(shape: Shape, vertical: Boolean = false, onStep: (Int
     var adjusting by remember { mutableStateOf(false) }
     val color = MaterialTheme.colorScheme.primary
     val shown = focused && CarFocusVisibility.keyInput && !LocalCardGlowing.current
-    onFocusChanged { focused = it.isFocused; if (!it.isFocused) adjusting = false }
+    // While adjusting, the knob's keys are this control's: rotaryWrap lets them through.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (adjusting) CarFocusVisibility.adjusting = false } }
+    onFocusChanged {
+        focused = it.isFocused
+        if (!it.isFocused && adjusting) { adjusting = false; CarFocusVisibility.adjusting = false }
+    }
         .border(width = if (!shown) 0.dp else if (adjusting) 6.dp else 3.dp, color = if (shown) color else Color.Transparent, shape = shape)
         .onKeyEvent { event ->
             val down = event.type == KeyEventType.KeyDown
@@ -141,6 +146,7 @@ fun Modifier.carAdjustable(shape: Shape, vertical: Boolean = false, onStep: (Int
             // Act on the press; the release of a key the press used goes with it.
             if (down) {
                 adjusting = key.adjusting
+                CarFocusVisibility.adjusting = key.adjusting
                 if (key.step != 0) onStep(key.step)
             }
             key.consumed
@@ -200,6 +206,9 @@ object CarFocusVisibility {
 
     /** When the car screen was last touched, or a knob or key used (elapsedRealtime), for things that wake on any input. */
     var inputAt by mutableLongStateOf(0L)
+
+    /** A [carAdjustable] control is adjusting: the knob's turns and tilts go to it, not to [rotaryWrap]. */
+    var adjusting = false
 }
 
 /**
@@ -311,6 +320,8 @@ fun Modifier.rotaryWrap(): Modifier = composed {
         // On a touch-only screen the knob drives a cursor, until a tilt takes it past the edge.
         // Something that takes the knob for itself (a hosted map in pan mode) goes first.
         CarKnobCapture.handler?.invoke(e)?.let { return@onPreviewKeyEvent it }
+        // An adjusting control (the split divider) takes the knob's keys itself.
+        if (CarFocusVisibility.adjusting) return@onPreviewKeyEvent false
         CarCursors.active()?.onKey(e)?.let { return@onPreviewKeyEvent it }
         val tilt = when (e.key) {
             Key.DirectionLeft -> FocusDirection.Left
@@ -337,7 +348,7 @@ fun Modifier.rotaryWrap(): Modifier = composed {
                     var ok = runCatching { area.entry.requestFocus() }.getOrDefault(false) && area.hasFocus
                     if (ok) {
                         for (i in 0 until MAX_WRAP_STEPS) {
-                            focus.moveFocus(FocusDirection.Next)
+                            if (!focus.moveFocus(FocusDirection.Next)) break
                             if (!area.hasFocus) { focus.moveFocus(FocusDirection.Previous); break }
                         }
                         ok = area.hasFocus
