@@ -18,7 +18,7 @@ internal val LocalCardColor = staticCompositionLocalOf<Color?> { null }
 internal val LocalCardArt = staticCompositionLocalOf { 0f }
 
 /** The line around a dashboard card ([DashNode.Leaf.borderArgb]), drawn by [Card] under the knob's glow; null: none. */
-internal class CardBorder(val color: androidx.compose.ui.graphics.Color, val width: androidx.compose.ui.unit.Dp)
+internal data class CardBorder(val color: androidx.compose.ui.graphics.Color, val width: androidx.compose.ui.unit.Dp)
 internal val LocalCardBorder = staticCompositionLocalOf<CardBorder?> { null }
 
 /** The channel the visualizer card being drawn shows ([DashNode.Leaf.channel]). */
