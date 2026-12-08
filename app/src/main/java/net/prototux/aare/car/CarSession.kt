@@ -1661,8 +1661,8 @@ class CarSession(
     companion object {
         private const val TAG = "AareSession"
         private const val VIDEO_FOCUS_RETRY_MS = 3_000L
-        /** Wait after the phone's mic closes before playing again: Claude reopens it within ~4 s. */
-        private const val MIC_RESUME_DELAY_MS = 2_500L
+        /** Wait after the phone's mic closes before playing again: long enough to skip a quick reopen, short enough not to drag. */
+        private const val MIC_RESUME_DELAY_MS = 1_250L
         /** How long the car's sound stays faded out after a mic opens (see micChanged). */
         private const val HUSH_MS = 1_500L
         /** The keys that start, stop or skip media, which [onKey] ignores until there is a car screen. */
