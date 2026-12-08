@@ -217,6 +217,12 @@ class CarSession(
         aap.start()
         runtime.microphone = { sink, stopped -> micRouter.open(sink, stopped) }
         audioManager?.registerAudioRecordingCallback(recordingCallback, main)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val l = modeListener as android.media.AudioManager.OnModeChangedListener
+            audioManager?.addOnModeChangedListener(context.mainExecutor, l)
+            // Only changes are reported: connecting mid-question counts too.
+            audioManager?.mode?.let { mode -> main.post { l.onModeChanged(mode) } }
+        }
         runtime.projection = projection
         runtime.exitToCar = ::exitToCar
         runtime.onTrip = { _, trip ->
@@ -537,16 +543,25 @@ class CarSession(
     private val audioManager = context.getSystemService(android.media.AudioManager::class.java)
     /** An app on the phone records speech (voice typing, a voice prompt), main thread. */
     private var phoneMicOpen = false
-    /** A wake-word session is open on the phone (main), and [hotwordTalking] once it lasted long enough to be a question. */
-    private var hotwordOpen = false
-    private var hotwordTalking = false
-    private val confirmHotword = Runnable {
-        if (closed || !hotwordOpen) return@Runnable
-        hotwordTalking = true
-        DiagLog.add("car audio: the phone's assistant woke up (wake word)")
-        phoneMicOpen = true
-        micChanged()
-    }
+    /** An app on the phone records speech, as the recording callback last saw it (main). */
+    private var speechOpen = false
+    /**
+     * The phone's assistant is in a conversation ("Hey Google"): Android hides the wake word's own
+     * mic session from other apps, but the audio mode is public. Main thread.
+     */
+    private var assistantTalking = false
+    private val modeListener: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        android.media.AudioManager.OnModeChangedListener { mode ->
+            if (closed) return@OnModeChangedListener
+            @Suppress("InlinedApi") // a plain int: older phones never report it
+            val talking = mode == android.media.AudioManager.MODE_ASSISTANT_CONVERSATION
+            if (talking == assistantTalking) return@OnModeChangedListener
+            assistantTalking = talking
+            if (talking) DiagLog.add("car audio: the phone's assistant is listening (wake word)")
+            phoneMicOpen = speechOpen || assistantTalking
+            micChanged()
+        }
+    } else null
     /** A car app has the car's mic (an assistant listening), main. */
     private var carMicOpen = false
     /** Either mic is open, as last acted on by [micChanged] (main). */
@@ -565,21 +580,8 @@ class CarSession(
     private val recordingCallback = object : android.media.AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: MutableList<android.media.AudioRecordingConfiguration>) {
             if (closed) return
-            val live = configs.filter { !it.isClientSilenced }
-            val speech = live.any { it.clientAudioSource in SPEECH_SOURCES }
-            // "Hey Google": the assistant hears the question through the wake word's own session.
-            // Its quick checks (about 1 s, false wakes too) leave the music alone: only one still
-            // open after [HOTWORD_CONFIRM_MS] is someone talking.
-            val hotword = live.any { it.clientAudioSource == HOTWORD_SOURCE }
-            if (hotword && !hotwordOpen) {
-                hotwordOpen = true
-                main.postDelayed(confirmHotword, HOTWORD_CONFIRM_MS)
-            } else if (!hotword && hotwordOpen) {
-                hotwordOpen = false
-                hotwordTalking = false
-                main.removeCallbacks(confirmHotword)
-            }
-            phoneMicOpen = speech || hotwordTalking
+            speechOpen = configs.any { !it.isClientSilenced && it.clientAudioSource in SPEECH_SOURCES }
+            phoneMicOpen = speechOpen || assistantTalking
             micChanged()
         }
     }
@@ -1726,7 +1728,6 @@ class CarSession(
         pauseIfFeedingCar(media, feedingCar = audioOuts.containsKey(AudioStreamType.AUDIO_STREAM_MEDIA))
         main.removeCallbacks(focusCheck)
         main.removeCallbacks(videoFocusCheck)
-        main.removeCallbacks(confirmHotword)
         main.removeCallbacks(micResume)
         main.removeCallbacks(unhush)
         CarFocusVisibility.rotary = false // the next car may have no knob
@@ -1752,6 +1753,10 @@ class CarSession(
         phoneAppsMic?.stop(); phoneAppsMic = null
         micRouter.shutdown()
         audioManager?.unregisterAudioRecordingCallback(recordingCallback)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Throws if it never got registered (start() failing early).
+            runCatching { audioManager?.removeOnModeChangedListener(modeListener as android.media.AudioManager.OnModeChangedListener) }
+        }
         teardownVideo()
         // A recording left on ends with the car (saved above), so the next drive isn't recorded by surprise.
         if (settings.recordCarScreen) { settings.recordCarScreen = false; DiagLog.add("car screen recording: switched off with the car") }
@@ -1801,14 +1806,12 @@ class CarSession(
     companion object {
         private const val TAG = "AareSession"
         private const val VIDEO_FOCUS_RETRY_MS = 3_000L
-        /** Wait after the phone's mic closes before playing again: Claude reopens it within ~4 s. */
-        private const val MIC_RESUME_DELAY_MS = 2_500L
+        /** Wait after the phone's mic closes before playing again: long enough to skip a quick reopen, short enough not to drag. */
+        private const val MIC_RESUME_DELAY_MS = 1_250L
         /** How often a mic resume held for a call checks whether the call has ended. */
         private const val CALL_RECHECK_MS = 2_000L
         /** How long the car's sound stays faded out after a mic opens (see micChanged). */
         private const val HUSH_MS = 1_500L
-        /** A wake-word session open this long is a question, not the phone checking a wake. */
-        private const val HOTWORD_CONFIRM_MS = 1_200L
         /** The keys that start, stop or skip media, which [onKey] ignores until there is a car screen. */
         private val MEDIA_KEYS = setOf(
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY,
@@ -1968,9 +1971,6 @@ class CarSession(
 }
 
 private fun androidx.compose.ui.graphics.ImageBitmap.asAndroidBitmapCompat(): Bitmap = asAndroidBitmap()
-
-/** MediaRecorder.AudioSource.HOTWORD, a system API: the wake word's session, which carries the question after "Hey Google". */
-private const val HOTWORD_SOURCE = 1999
 
 /** Recording sources that mean someone is speaking to an app (not calls, hotword or capture). */
 private val SPEECH_SOURCES = setOf(
