@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -342,10 +343,12 @@ private fun Progress(info: PlaybackInfo, canSeek: Boolean, seekTo: (Long) -> Uni
     val pos = if (info.durationMs > 0) raw.coerceIn(0, info.durationMs) else raw.coerceAtLeast(0)
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
-    // Where the knob last sent it: shown, and stepped on from, until the player's position catches up.
-    var stepTarget by remember { mutableLongStateOf(-1L) }
-    var stepAt by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(stepAt) {
+    // Where the knob last sent it: shown, and stepped on from, until the player's position catches
+    // up. Per track: a new one starts from its own position.
+    val track = listOf(info.packageName, info.title, info.artist, info.album, info.durationMs)
+    var stepTarget by remember(track) { mutableLongStateOf(-1L) }
+    var steps by remember(track) { mutableIntStateOf(0) }
+    LaunchedEffect(track, steps) {
         if (stepTarget < 0) return@LaunchedEffect
         delay(KNOB_SEEK_HOLD_MS)
         stepTarget = -1L
@@ -363,7 +366,7 @@ private fun Progress(info: PlaybackInfo, canSeek: Boolean, seekTo: (Long) -> Uni
                 Modifier.carAdjustable(barShape) { step ->
                     val target = knobSeekTarget(if (stepTarget >= 0) stepTarget else pos, step, info.durationMs)
                     stepTarget = target
-                    stepAt = SystemClock.elapsedRealtime()
+                    steps++
                     seekTo(target)
                 }.focusProperties { canFocus = false }
             } else {
@@ -372,7 +375,8 @@ private fun Progress(info: PlaybackInfo, canSeek: Boolean, seekTo: (Long) -> Uni
             }
             Slider(
                 value = if (dragging) dragValue else fraction,
-                onValueChange = { dragging = true; dragValue = it },
+                // A touch drag takes over from a knob step still being shown.
+                onValueChange = { dragging = true; dragValue = it; stepTarget = -1L },
                 onValueChangeFinished = {
                     seekTo((dragValue * info.durationMs).toLong())
                     dragging = false
