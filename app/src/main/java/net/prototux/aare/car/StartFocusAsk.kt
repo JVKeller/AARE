@@ -10,12 +10,12 @@ package net.prototux.aare.car
  */
 class StartFocusAsk(private val windowMs: Long = 60_000L, val everyMs: Long = 5_000L) {
     private var startMs = -1L
-    private var done = false
+    @Volatile private var done = false
 
     /** The video started: the window opens. A later restart in the same session doesn't reopen it. */
     fun videoStarted(nowMs: Long) { if (startMs < 0) startMs = nowMs }
 
-    /** The car showed the projection, or the driver asked for the car's own screen: no more asking. */
+    /** The car showed the projection, or the driver asked for the car's own screen: no more asking. Any thread. */
     fun stop() { done = true }
 
     val stopped: Boolean get() = done

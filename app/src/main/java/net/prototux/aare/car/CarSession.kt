@@ -271,7 +271,9 @@ class CarSession(
         val ch = video ?: return
         if (aap.state != AapSession.State.RUNNING || !ch.opened) return
         DiagLog.add("asking the car for its own screen")
-        main.post { startFocusAsk.stop(); main.removeCallbacks(startFocusCheck) }
+        // Before the request: a retry due now must not ask for the projection back.
+        startFocusAsk.stop()
+        main.removeCallbacks(startFocusCheck)
         ch.requestNativeFocus()
     }
 
@@ -742,9 +744,10 @@ class CarSession(
 
         override fun onVideoFocusMessage(mode: VideoFocusMode, asked: Boolean) {
             DiagLog.add("video focus: car ${if (asked) "asks for" else "answers"} ${mode.name.removePrefix("VIDEO_FOCUS_")}")
-            // Its own screen before the projection was ever shown: ask again until it hands it over.
-            if (mode == VideoFocusMode.VIDEO_FOCUS_NATIVE) main.post {
-                if (closed || startFocusAsk.stopped) return@post
+            // Its own screen, answering us before the projection was ever shown: ask again until it
+            // hands it over. Not when the car itself asks for its own screen.
+            if (mode == VideoFocusMode.VIDEO_FOCUS_NATIVE && !asked) main.post {
+                if (closed || !startFocusAsk.shouldAsk(SystemClock.uptimeMillis())) return@post
                 main.removeCallbacks(startFocusCheck)
                 main.postDelayed(startFocusCheck, startFocusAsk.everyMs)
             }
