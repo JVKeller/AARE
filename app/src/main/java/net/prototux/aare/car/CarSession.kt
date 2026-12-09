@@ -530,7 +530,10 @@ class CarSession(
                     pausedByCar = false
                     pausedForGuidance = false
                     // Still voice typing on the phone, or just stopped: the mic closing resumes instead.
-                    if (resume && (micOpen || pausedByMic)) pausedByMic = true
+                    if (resume && (micOpen || pausedByMic)) {
+                        if (!pausedByMic) speakerAtMicPause = mediaOnPhoneSpeaker(audioManager)
+                        pausedByMic = true
+                    }
                     else if (resume && media.playback.value?.playing != true) media.playPause()
                 }
             }
@@ -568,6 +571,8 @@ class CarSession(
     private var micOpen = false
     /** Media paused because of [micOpen], to play again when it closes (main). */
     private var pausedByMic = false
+    /** The phone's music was going to its own speaker when [pausedByMic] paused it (main). */
+    private var speakerAtMicPause = false
     /** The car's media sound is faded out ([CarAudioOut]'s hush) while a mic opens; read on the audio thread. */
     @Volatile private var hushMedia = false
     private val unhush = Runnable { hushMedia = false }
@@ -602,6 +607,7 @@ class CarSession(
         if (open) {
             if (media.playback.value?.playing == true) {
                 pausedByMic = true
+                speakerAtMicPause = mediaOnPhoneSpeaker(audioManager)
                 hushMedia = true
                 main.removeCallbacks(unhush)
                 main.postDelayed(unhush, HUSH_MS)
@@ -628,6 +634,11 @@ class CarSession(
         micWaitsForCall = false
         pausedByMic = false
         hushMedia = false
+        // The car's Bluetooth went while the mic was open (walked away, car off): it would play on the phone.
+        if (!mayResumeAfterMic(speakerAtMicPause, mediaOnPhoneSpeaker(audioManager))) {
+            DiagLog.add("car audio: the mic closed, but the phone's sound now goes to its own speaker; not playing again")
+            return@Runnable
+        }
         // Paused by the car as well: its gain resumes.
         if (!pausedByCar && media.playback.value?.playing != true) {
             DiagLog.add("car audio: the mic stayed closed, playing again")
