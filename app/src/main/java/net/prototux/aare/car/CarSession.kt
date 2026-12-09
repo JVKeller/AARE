@@ -271,6 +271,7 @@ class CarSession(
         val ch = video ?: return
         if (aap.state != AapSession.State.RUNNING || !ch.opened) return
         DiagLog.add("asking the car for its own screen")
+        main.post { startFocusAsk.stop(); main.removeCallbacks(startFocusCheck) }
         ch.requestNativeFocus()
     }
 
@@ -709,6 +710,7 @@ class CarSession(
                 if (closed) return@post
                 try {
                     startProjection(config, rightHandDrive)
+                    startFocusAsk.videoStarted(SystemClock.uptimeMillis())
                     videoFocusAsks = 0
                     main.removeCallbacks(videoFocusCheck)
                     main.postDelayed(videoFocusCheck, VIDEO_FOCUS_RETRY_MS)
@@ -729,6 +731,8 @@ class CarSession(
                 // The encoder was paused while the car showed its own screen: time the stall check from here.
                 lastFrameMs = SystemClock.elapsedRealtime()
                 if (projected) {
+                    startFocusAsk.stop()
+                    main.removeCallbacks(startFocusCheck)
                     startVideoReports()
                     encoder?.requestKeyFrame()
                     display?.invalidate()
@@ -738,6 +742,12 @@ class CarSession(
 
         override fun onVideoFocusMessage(mode: VideoFocusMode, asked: Boolean) {
             DiagLog.add("video focus: car ${if (asked) "asks for" else "answers"} ${mode.name.removePrefix("VIDEO_FOCUS_")}")
+            // Its own screen before the projection was ever shown: ask again until it hands it over.
+            if (mode == VideoFocusMode.VIDEO_FOCUS_NATIVE) main.post {
+                if (closed || startFocusAsk.stopped) return@post
+                main.removeCallbacks(startFocusCheck)
+                main.postDelayed(startFocusCheck, startFocusAsk.everyMs)
+            }
         }
 
         override fun onKeyFrameNeeded() {
@@ -1563,6 +1573,26 @@ class CarSession(
         }
     }
 
+    // The car answered with its own screen at connection: ask to be shown again (StartFocusAsk).
+    private val startFocusAsk = StartFocusAsk()
+    private val startFocusCheck = object : Runnable {
+        override fun run() {
+            val ch = video ?: return
+            if (closed || ch.focused || !startFocusAsk.started) return
+            val now = SystemClock.uptimeMillis()
+            if (!startFocusAsk.shouldAsk(now)) {
+                if (!startFocusAsk.stopped) {
+                    startFocusAsk.stop()
+                    DiagLog.add("video focus: still the car's own screen after ${startFocusAsk.windowSeconds} s, no more asking")
+                }
+                return
+            }
+            DiagLog.add("video focus: the car shows its own screen, asking to be shown (${startFocusAsk.secondsIn(now)} s of ${startFocusAsk.windowSeconds} s)")
+            ch.requestProjectedFocus()
+            main.postDelayed(this, startFocusAsk.everyMs)
+        }
+    }
+
     /** With focusLock held. Times are uptimeMillis, the handler's clock. */
     private fun scheduleFocusCheck() {
         main.removeCallbacks(focusCheck)
@@ -1753,6 +1783,7 @@ class CarSession(
         pauseIfFeedingCar(media, feedingCar = audioOuts.containsKey(AudioStreamType.AUDIO_STREAM_MEDIA))
         main.removeCallbacks(focusCheck)
         main.removeCallbacks(videoFocusCheck)
+        main.removeCallbacks(startFocusCheck)
         main.removeCallbacks(micResume)
         main.removeCallbacks(unhush)
         CarFocusVisibility.rotary = false // the next car may have no knob
