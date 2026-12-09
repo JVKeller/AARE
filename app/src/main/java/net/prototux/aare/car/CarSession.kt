@@ -622,6 +622,7 @@ class CarSession(
         main.removeCallbacks(micResume)
         micWaitsForCall = false
         if (open) {
+            runtime.voiceStarted()
             if (media.playback.value?.playing == true) {
                 pausedByMic = true
                 speakerAtMicPause = mediaOnPhoneSpeaker(audioManager)
@@ -636,6 +637,8 @@ class CarSession(
             // later: playing at once brings the music back ducked, only to cut it again.
             DiagLog.add("car audio: the mic closed, playing again in ${MIC_RESUME_DELAY_MS / 1000.0} s")
             main.postDelayed(micResume, MIC_RESUME_DELAY_MS)
+        } else {
+            runtime.voiceEnded()
         }
     }
     private val micResume: Runnable = Runnable {
@@ -651,6 +654,7 @@ class CarSession(
         micWaitsForCall = false
         pausedByMic = false
         hushMedia = false
+        runtime.voiceEnded()
         // The car's Bluetooth went while the mic was open (walked away, car off): it would play on the phone.
         if (!mayResumeAfterMic(speakerAtMicPause, mediaOnPhoneSpeaker(audioManager))) {
             DiagLog.add("car audio: the mic closed, but the phone's sound now goes to its own speaker; not playing again")

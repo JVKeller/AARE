@@ -1219,6 +1219,33 @@ class CarRuntime(
      * knob press leave it; the knob's turns and tilts stop here, so they can't move the hidden focus.
      * Leaving the screen it was opened from closes it.
      */
+    private val afterVoice = FullScreenAfterVoice<CarScreen>()
+    private var voiceChanges by mutableIntStateOf(0)
+
+    /**
+     * The mic opened for a voice input (the assistant, voice typing): the full-screen visualizer
+     * makes way for it, and comes back after (see [FullScreenAfterVoice]). Main thread.
+     */
+    fun voiceStarted() {
+        afterVoice.voiceStarted(if (media.fullScreen) ui.screen else null)
+        media.exitFullScreen()
+        voiceChanges++
+    }
+
+    /** The voice input is done (the mic stayed closed). Main thread. */
+    fun voiceEnded() {
+        afterVoice.voiceEnded(ui.screen, android.os.SystemClock.uptimeMillis())
+        voiceChanges++
+    }
+
+    @Composable
+    private fun FullScreenAfterVoiceEffect() {
+        val playing = media.playback.collectAsState().value?.playing == true
+        LaunchedEffect(ui.screen, playing, voiceChanges) {
+            if (afterVoice.shouldReopen(ui.screen, playing, android.os.SystemClock.uptimeMillis())) media.enterFullScreen(ui.drivingRestricted)
+        }
+    }
+
     @Composable
     private fun MediaFullScreen(modifier: Modifier) {
         val openedOn = remember { ui.screen }
@@ -1417,6 +1444,7 @@ class CarRuntime(
                         }
                     },
                     overlay = { mod ->
+                        FullScreenAfterVoiceEffect()
                         if (media.fullScreen) MediaFullScreen(mod)
                         if (VideoSession.mode == VideoSession.Mode.FLOATING && VideoSession.item != null) {
                             val rail = LocalCarDimens.current.railWidth
