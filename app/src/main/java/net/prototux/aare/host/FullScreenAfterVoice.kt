@@ -2,36 +2,38 @@ package net.prototux.aare.host
 
 /**
  * The full-screen visualizer makes way for a voice input (the assistant, voice typing), which
- * pauses the music and often opens its own screen, and comes back after it: once the voice is
- * done, the music plays again and the car shows the screen it was open on. Going anywhere else
- * after the voice, or [WINDOW_MS] passing, forgets it. [S] is the car's screen. Main thread.
+ * pauses the music and often opens its own bar or screen, and comes back after it: once the voice
+ * is over (the mic closed, the assistant's bar gone), the music plays again and the car shows the
+ * screen it was open on, within [WINDOW_MS]. A call during the voice forgets it. [S] is the car's
+ * screen. Main thread.
  */
 internal class FullScreenAfterVoice<S : Any> {
     private var openOn: S? = null
-    private var voice = false
-    private var endScreen: S? = null
-    private var endedAt = 0L
+    private var wasActive = false
+    private var lastActiveAt = Long.MIN_VALUE / 2
 
-    /** The mic opened. [fullScreenOn]: the screen the full screen was open on, or null if it wasn't. */
-    fun voiceStarted(fullScreenOn: S?) {
-        // A voice right after another (the mic closing and opening again) keeps the first one's screen.
-        if (!voice && fullScreenOn != null) openOn = fullScreenOn
-        voice = true
+    /**
+     * A voice input starts (the voice button pressed, the mic opened). [fullScreenOn]: the screen
+     * the full screen is open on, or null if it isn't (it may have closed for this same voice).
+     */
+    fun begin(fullScreenOn: S?, nowMs: Long) {
+        if (!wasActive && nowMs - lastActiveAt > WINDOW_MS) openOn = null // an old voice's, long over
+        if (fullScreenOn != null) openOn = fullScreenOn
+        lastActiveAt = nowMs
     }
 
-    /** The voice is done (the mic stayed closed), with the car on [screen]. */
-    fun voiceEnded(screen: S, nowMs: Long) {
-        if (!voice) return
-        voice = false
-        endScreen = screen
-        endedAt = nowMs
-    }
+    /** Something else took over (a call): don't come back. */
+    fun cancel() { openOn = null }
 
-    /** Whether to open the full screen again now, with the car on [screen]; true only once. */
-    fun shouldReopen(screen: S, playing: Boolean, nowMs: Long): Boolean {
+    /**
+     * Whether to open the full screen again now, true only once. [active]: the voice is still on
+     * (the mic open, or the assistant's bar up); [screen]: what the car shows.
+     */
+    fun shouldReopen(screen: S, playing: Boolean, active: Boolean, nowMs: Long): Boolean {
+        if (active) { wasActive = true; lastActiveAt = nowMs; return false }
+        if (wasActive) { wasActive = false; lastActiveAt = nowMs }
         val on = openOn ?: return false
-        if (voice) return false
-        if (nowMs - endedAt > WINDOW_MS || (screen != on && screen != endScreen)) { openOn = null; return false }
+        if (nowMs - lastActiveAt > WINDOW_MS) { openOn = null; return false }
         if (screen != on || !playing) return false
         openOn = null
         return true

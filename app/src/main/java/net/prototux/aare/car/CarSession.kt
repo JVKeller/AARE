@@ -646,7 +646,10 @@ class CarSession(
         // An assistant placed a call (or one came in): playing now would be lost under the call,
         // and nothing would play again after it. Wait for it to end.
         if (callOn()) {
-            if (!micWaitsForCall) DiagLog.add("car audio: a call is on, playing again when it ends")
+            if (!micWaitsForCall) {
+                DiagLog.add("car audio: a call is on, playing again when it ends")
+                runtime.voiceCancelled()
+            }
             micWaitsForCall = true
             main.postDelayed(micResume, CALL_RECHECK_MS)
             return@Runnable

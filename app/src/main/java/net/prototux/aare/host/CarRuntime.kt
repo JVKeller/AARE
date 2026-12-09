@@ -1137,6 +1137,8 @@ class CarRuntime(
      */
     fun assistant() {
         onAssistant?.invoke()
+        // Before the assistant's bar or screen: one that isn't a message opens full screen, before the mic.
+        makeWayForVoice()
         // A press while the assistant is on stops it, like Back (unless the chosen style is the red
         // stop with the voice button asking again): the assistant opened on the car screen closes, the
         // assistant bar closes and its app loses the car's microphone.
@@ -1220,29 +1222,30 @@ class CarRuntime(
      * Leaving the screen it was opened from closes it.
      */
     private val afterVoice = FullScreenAfterVoice<CarScreen>()
-    private var voiceChanges by mutableIntStateOf(0)
+    /** The mic is open for a voice input (CarSession). */
+    private var micVoice by mutableStateOf(false)
 
-    /**
-     * The mic opened for a voice input (the assistant, voice typing): the full-screen visualizer
-     * makes way for it, and comes back after (see [FullScreenAfterVoice]). Main thread.
-     */
-    fun voiceStarted() {
-        afterVoice.voiceStarted(if (media.fullScreen) ui.screen else null)
+    /** A voice input starts: the full-screen visualizer makes way, and comes back after (see [FullScreenAfterVoice]). Main thread. */
+    private fun makeWayForVoice() {
+        afterVoice.begin(if (media.fullScreen) ui.screen else null, android.os.SystemClock.uptimeMillis())
         media.exitFullScreen()
-        voiceChanges++
     }
+
+    /** The mic opened for a voice input (the assistant, voice typing). Main thread. */
+    fun voiceStarted() { makeWayForVoice(); micVoice = true }
 
     /** The voice input is done (the mic stayed closed). Main thread. */
-    fun voiceEnded() {
-        afterVoice.voiceEnded(ui.screen, android.os.SystemClock.uptimeMillis())
-        voiceChanges++
-    }
+    fun voiceEnded() { micVoice = false }
+
+    /** A call took over from the voice input: the full screen stays closed. Main thread. */
+    fun voiceCancelled() = afterVoice.cancel()
 
     @Composable
     private fun FullScreenAfterVoiceEffect() {
         val playing = media.playback.collectAsState().value?.playing == true
-        LaunchedEffect(ui.screen, playing, voiceChanges) {
-            if (afterVoice.shouldReopen(ui.screen, playing, android.os.SystemClock.uptimeMillis())) media.enterFullScreen(ui.drivingRestricted)
+        val active = micVoice || ui.assistantAppId != null || ui.assistantStandalonePkg != null
+        LaunchedEffect(ui.screen, playing, active) {
+            if (afterVoice.shouldReopen(ui.screen, playing, active, android.os.SystemClock.uptimeMillis())) media.enterFullScreen(ui.drivingRestricted)
         }
     }
 
