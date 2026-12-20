@@ -340,6 +340,24 @@ class Settings(context: Context) {
         set(v) = prefs.edit { putBoolean("dashboard_map_big", v) }
 
     /**
+     * On the automatic dashboard, the cards there is no room for take turns in its last place, with
+     * a swipe (and by themselves, [dashboardRotateSeconds]). Off: only those that fit show, as before.
+     */
+    var dashboardTakeTurns: Boolean
+        get() = prefs.getBoolean("dashboard_take_turns", false)
+        set(v) = prefs.edit { putBoolean("dashboard_take_turns", v) }
+
+    /** Seconds before the cards taking turns change by themselves; 0: only with a swipe. */
+    var dashboardRotateSeconds: Int
+        get() = prefs.getInt("dashboard_rotate_seconds", 0).let { if (it <= 0) 0 else it.coerceIn(3, 600) }
+        set(v) = prefs.edit { putInt("dashboard_rotate_seconds", v) }
+
+    /** The clock card's style: [net.prototux.aare.faces.FaceStore.PLAIN_CLOCK] or one of the bundled designs. */
+    var clockFace: String
+        get() = prefs.getString("clock_face", null) ?: net.prototux.aare.faces.FaceStore.PLAIN_CLOCK
+        set(v) = prefs.edit { putString("clock_face", v) }
+
+    /**
      * The dashboard layouts made in the layout editor, per remembered head unit (`DashLayoutStore`
      * as JSON). Without one, a head unit gets the automatic layout from [dashboardCards].
      */
@@ -354,11 +372,6 @@ class Settings(context: Context) {
     var dashboardLayoutPreview: Boolean
         get() = prefs.getBoolean("dashboard_layout_preview", true)
         set(v) = prefs.edit { putBoolean("dashboard_layout_preview", v) }
-
-    /** A layout button on the rail, above the microphone: for touch screens (off by default). */
-    var dashboardLayoutButton: Boolean
-        get() = prefs.getBoolean("dashboard_layout_button", false)
-        set(v) = prefs.edit { putBoolean("dashboard_layout_button", v) }
 
     /**
      * The dashboard follows the layouts made in the layout editor (true) or always the automatic one (false).
@@ -398,8 +411,8 @@ class Settings(context: Context) {
 
     /** Stream phone audio to the car (needs the screen-capture consent for audio). */
     var carAudio: Boolean
-        get() = prefs.getBoolean("car_audio", true)
-        set(v) = prefs.edit { putBoolean("car_audio", v) }
+        get() = prefs.getBoolean(CAR_AUDIO_KEY, true)
+        set(v) = prefs.edit { putBoolean(CAR_AUDIO_KEY, v) }
 
     /**
      * Phone media volume at 0 while the car plays a screen-capture copy of its sound (see PhoneMute).
@@ -490,8 +503,8 @@ class Settings(context: Context) {
         set(v) = prefs.edit { if (v.isEmpty()) remove("capture_refusals") else putString("capture_refusals", net.prototux.aare.audio.CaptureStatus.encode(v)) }
     /** The car audio capture method the user forced (it never falls back), or null for automatic. */
     var forcedCaptureMethod: CaptureMethod?
-        get() = prefs.getString("capture_method", null)?.let { name -> CaptureMethod.entries.firstOrNull { it.name == name } }
-        set(v) = prefs.edit { if (v == null) remove("capture_method") else putString("capture_method", v.name) }
+        get() = prefs.getString(CAPTURE_METHOD_KEY, null)?.let { name -> CaptureMethod.entries.firstOrNull { it.name == name } }
+        set(v) = prefs.edit { if (v == null) remove(CAPTURE_METHOD_KEY) else putString(CAPTURE_METHOD_KEY, v.name) }
 
     /**
      * Package of the assistant the steering-wheel voice button opens (a car app such as Lapin, or a
@@ -700,6 +713,14 @@ class Settings(context: Context) {
     var obdAdapterAddress: String?
         get() = prefs.getString("obd_adapter_address", null)
         set(v) = prefs.edit { if (v == null) remove("obd_adapter_address") else putString("obd_adapter_address", v) }
+    /** The Bluetooth LE knob the user paired (knob.BleKnob), by address; null: none. */
+    var bleKnobAddress: String?
+        get() = prefs.getString("ble_knob_address", null)
+        set(v) = prefs.edit { if (v == null) remove("ble_knob_address") else putString("ble_knob_address", v) }
+    /** That knob's name when it was paired, for the settings page. */
+    var bleKnobName: String?
+        get() = prefs.getString("ble_knob_name", null)
+        set(v) = prefs.edit { if (v == null) remove("ble_knob_name") else putString("ble_knob_name", v) }
     /** Debug builds: a pretend adapter instead of a real one, to try the Car data page without a car. */
     var obdSimulated: Boolean
         get() = prefs.getBoolean("obd_simulated", false)
@@ -834,6 +855,11 @@ class Settings(context: Context) {
         get() = prefs.getString("rail_widgets", null)?.split(',')?.filter { it.isNotBlank() } ?: listOf("clock", "battery", "weather")
         set(v) = prefs.edit { putString("rail_widgets", v.joinToString(",")) }
 
+    /** The buttons at the driver's end of the rail, the one in the corner first: ids from `RailEndButton` (ui.car). */
+    var railButtons: List<String>
+        get() = prefs.getString("rail_buttons", null)?.split(',')?.filter { it.isNotBlank() } ?: listOf("mic", "apps")
+        set(v) = prefs.edit { putString("rail_buttons", v.joinToString(",")) }
+
     /** The car launcher's order: app keys (package names, or the built-in apps' ids), first first. */
     var appOrder: List<String>
         get() = prefs.getString("app_order", null)?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
@@ -887,6 +913,11 @@ class Settings(context: Context) {
         get() = CarKeyMapCodec.decode(prefs.getStringSet("car_key_map", emptySet()).orEmpty())
         set(v) = prefs.edit { putStringSet("car_key_map", CarKeyMapCodec.encode(v)) }
 
+    /** The same for holding the key (`KeyHolds`): no entry, and holding it does what it did before. */
+    var carKeyHoldMap: Map<Int, String>
+        get() = CarKeyMapCodec.decode(prefs.getStringSet("car_key_hold_map", emptySet()).orEmpty())
+        set(v) = prefs.edit { putStringSet("car_key_hold_map", CarKeyMapCodec.encode(v)) }
+
     /** Stable random id sent to head units so they recognise this phone. */
     val instanceId: String
         get() = prefs.getString("instance_id", null) ?: UUID.randomUUID().toString().also { prefs.edit { putString("instance_id", it) } }
@@ -930,6 +961,8 @@ class Settings(context: Context) {
         const val BROWSER_DEFAULT_URL = "https://duckduckgo.com/"
         const val HOME_ACTIONS_KEY = "home_actions"
         const val WIRELESS_KEY = "wireless"
+        const val CAR_AUDIO_KEY = "car_audio"
+        const val CAPTURE_METHOD_KEY = "capture_method"
         const val RAIL_AUTO = "auto"
         const val RAIL_LEFT = "left"
         const val RAIL_RIGHT = "right"

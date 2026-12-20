@@ -57,6 +57,8 @@ import net.prototux.aare.Settings
 import net.prototux.aare.car.Calls
 import net.prototux.aare.car.CarChrome
 import net.prototux.aare.car.DashboardInfo
+import net.prototux.aare.faces.FaceNeed
+import net.prototux.aare.faces.FaceStore
 import net.prototux.aare.home.HomeAction
 import net.prototux.aare.home.HomeHub
 import net.prototux.aare.car.LightSensorFeed
@@ -101,6 +103,7 @@ import net.prototux.aare.ui.car.HomeTileUi
 import net.prototux.aare.ui.car.HomeUi
 import net.prototux.aare.ui.car.NotificationsScreen
 import net.prototux.aare.ui.car.NowPlaying
+import net.prototux.aare.ui.car.RailEndButton
 import net.prototux.aare.ui.car.RailWidget
 import net.prototux.aare.ui.car.orderKey
 import net.prototux.aare.ui.car.CarDataScreen
@@ -475,14 +478,17 @@ class CarRuntime(
         ui.dashboardMapBig = settings.dashboardMapBig
         ui.dashLayouts = DashLayoutStore.fromJson(settings.dashboardLayouts)
         ui.dashboardCustom = settings.dashboardCustom
+        ui.dashTakeTurns = settings.dashboardTakeTurns
+        ui.dashRotateSeconds = settings.dashboardRotateSeconds
+        applyClockFace(settings.clockFace)
         ui.dashboardLayoutPreview = settings.dashboardLayoutPreview
-        ui.dashboardLayoutButton = settings.dashboardLayoutButton
         // Driving without Passenger mode: no layout editing.
         // The classic style has no dashboard to edit.
         if (ui.drivingRestricted || ui.layout == CarLayout.CLASSIC) ui.editingLayout = false
         ui.weatherInBar = settings.showWeather
         ui.chrome = CarChrome.shown(settings.carChrome, headUnitChrome)
         ui.railWidgets = RailWidget.parse(settings.railWidgets)
+        ui.railButtons = RailEndButton.parse(settings.railButtons)
         ui.railApps = settings.railApps
         ui.compactRail = settings.compactRail
         ui.railSpacing = settings.railSpacing
@@ -509,6 +515,23 @@ class CarRuntime(
         if (!ui.splitScreenSetting || ui.layout != CarLayout.TASKBAR) ui.secondaryAppId = null
     }
 
+    private var clockFaceId: String? = null
+    private var clockFaceJob: Job? = null
+
+    /** The clock card's style, its design file read off the main thread. */
+    private fun applyClockFace(id: String) {
+        if (id == clockFaceId) return
+        clockFaceId = id
+        clockFaceJob?.cancel()
+        clockFaceJob = scope.launch { ui.clockFace = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { FaceStore.clock(context, id) } }
+    }
+
+    /** The weather for the bar's clock, the weather card, or a clock style or card of the user's that shows it. */
+    private fun weatherWanted() = ui.weatherInBar || ui.dashboardUses(DashCard.WEATHER) || FaceNeed.WEATHER in ui.dashboardFaceNeeds()
+
+    /** The calendar for its card, or a clock style or card of the user's that shows the next event. */
+    private fun calendarWanted() = ui.dashboardUses(DashCard.CALENDAR) || FaceNeed.CALENDAR in ui.dashboardFaceNeeds()
+
     /**
      * Starts or stops the phone's light sensor: on only while the colours follow day/night
      * ([Settings.THEME_AUTO]) and [Settings.nightSource] is the light sensor, so a fixed dark or
@@ -530,9 +553,10 @@ class CarRuntime(
 
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            "car_theme", "rail_position", "style_theme", "style_layout", "style_accent", "dark_bar", "hide_bar", "bar_button_x", "bar_button_y", "dashboard_cards", "dashboard_map_big", "dashboard_layouts", "dashboard_custom", "dashboard_layout_preview", "dashboard_layout_button", "show_weather", "car_chrome", "ignore_driving",
+            "car_theme", "rail_position", "style_theme", "style_layout", "style_accent", "dark_bar", "hide_bar", "bar_button_x", "bar_button_y", "dashboard_cards", "dashboard_map_big", "dashboard_layouts", "dashboard_custom", "dashboard_layout_preview", "dashboard_take_turns", "dashboard_rotate_seconds", "clock_face", "show_weather", "car_chrome", "ignore_driving",
             "car_text_size", "car_control_size", "night_source", "assistant_stop", "rail_apps", "compact_rail", "rail_spacing", "rail_widgets", "split_screen" -> main.post { applyScreenSettings() }
             "wallpaper" -> main.post { ui.wallpaper = ""; applyScreenSettings() }
+            "rail_buttons" -> main.post { applyScreenSettings() }
             // Apps shown or hidden from the phone: update the car's app list now.
             "hidden_apps", "phone_screen", "assistant_pkg", "app_order", "standalone_driving_rules",
             "standalone_apps", "standalone_app_pkgs", "browser", "car_data_app", "videos" -> main.post { refreshApps() }
@@ -589,6 +613,11 @@ class CarRuntime(
                 .collect { playbackGuard.keepPaused(it) }
         }
         scope.launch { watchDashboardInfo() }
+        // The user's cards: read once, then followed as they're imported or deleted on the phone.
+        scope.launch {
+            FaceStore.load(context)
+            FaceStore.own.collect { all -> ui.faces = all.mapNotNull { f -> f.spec?.let { f.id to it } }.toMap() }
+        }
         startHome()
         scope.launch {
             CarNotificationListener.guidance.collect { g ->
@@ -763,17 +792,21 @@ class CarRuntime(
         while (true) {
             val now = System.currentTimeMillis()
             // For the bar's clock or the dashboard's weather card.
-            if (!settings.showWeather && !ui.dashboardUses(DashCard.WEATHER)) ui.weather = null
+            if (!weatherWanted()) ui.weather = null
             else if (now - lastWeather > 30 * 60_000) {
                 val where = carLocation ?: DashboardInfo.phoneLocation(context)
                 if (where != null) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DashboardInfo.weather(where) }?.let { ui.weather = it; lastWeather = now }
                 }
             }
-            ui.nextEvents = if (ui.dashboardUses(DashCard.CALENDAR))
+            ui.nextEvents = if (calendarWanted())
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DashboardInfo.nextEvents(context, settings.calendarAgendaCount) } else emptyList()
+            // Nothing in the next 12 hours: a week ahead, for a card kept on screen when empty. An
+            // agenda (more than one event) already looks a week ahead.
+            ui.laterEvents = if (ui.nextEvents.isNotEmpty() || settings.calendarAgendaCount > 1 || !ui.dashboardUses(DashCard.CALENDAR)) emptyList()
+                else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DashboardInfo.nextEvents(context, 1, weekAhead = true) }
             // Every 5 minutes, or sooner when a layout starts (or stops) showing the weather or the calendar.
-            val uses = { ui.dashboardUses(DashCard.WEATHER) to ui.dashboardUses(DashCard.CALENDAR) }
+            val uses = { weatherWanted() to calendarWanted() }
             val before = uses()
             kotlinx.coroutines.withTimeoutOrNull(5 * 60_000L) {
                 androidx.compose.runtime.snapshotFlow(uses).first { it != before }

@@ -71,7 +71,7 @@ class CarScreenReachabilityCheckTest {
         ),
         Allowed(
             "src/main/java/net/prototux/aare/ui/car/CarFocus.kt",
-            "carFocusHighlight(shape).clickable(enabled = enabled, onClick = onClick)",
+            "carFocusHighlight(shape, card).clickable(enabled = enabled, onClick = onClick)",
             "carClickable's own implementation: the one .clickable car-screen code should route through.",
         ),
         Allowed(
@@ -83,6 +83,11 @@ class CarScreenReachabilityCheckTest {
             "src/main/java/net/prototux/aare/ui/car/HomeScreen.kt",
             ".clickable(enabled = false) {}",
             "Not a control: swallows taps behind the confirmation card so they don't reach the home screen.",
+        ),
+        Allowed(
+            "src/main/java/net/prototux/aare/ui/car/RailButtons.kt",
+            "Checkbox(checked = shown, onCheckedChange = null, enabled = !fixed)",
+            "Decorative: the row around it is carClickable (Apps/Home can't be left out, so its row isn't).",
         ),
         Allowed(
             "src/main/java/net/prototux/aare/ui/car/RailWidgets.kt",

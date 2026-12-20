@@ -138,10 +138,9 @@ internal data class DashLayoutStore(
     }
 
     /**
-     * Adds the ready-made layouts ([starterDashLayouts]) to [key], starred, once per head unit: the
+     * Adds the ready-made layouts ([starterDashLayouts]) to [key], once per head unit: the
      * dashboard stays as it is (Automatic or the layout picked) until one is picked. A head unit
-     * that already has layouts of its own gets none: starred, they would push its unstarred ones
-     * out of the switch. Returns this store unchanged when that was settled before, so the caller
+     * that already has layouts of its own gets none: its switch is the user's. Returns this store unchanged when that was settled before, so the caller
      * can skip saving.
      */
     fun withStarterLayouts(key: HeadUnitKey, starters: List<NamedDashLayout>): DashLayoutStore {
@@ -548,7 +547,8 @@ internal const val STARTER_COMMUTE = "starter-commute"
 internal const val STARTER_MUSIC_FIRST = "starter-music-first"
 
 /**
- * The layouts every car starts with, starred: Commute, map first (the map big, music under it, the
+ * The layouts every car starts with, not starred, so Automatic stays in the switch with them and
+ * the first one the user stars takes their place there: Commute, map first (the map big, music under it, the
  * next event and the phone beside) and Music first (music big, the map and the next event in the
  * middle, the weather at the side). A screen too small for one falls back to Automatic as usual.
  */
@@ -556,10 +556,10 @@ internal fun starterDashLayouts(commuteName: String, musicFirstName: String): Li
     NamedDashLayout(STARTER_COMMUTE, commuteName, DashNode.Split(SplitAxis.HORIZONTAL, listOf(
         DashNode.Split(SplitAxis.VERTICAL, listOf(DashNode.Leaf("cm-map", DashCard.MAP.id), DashNode.Leaf("cm-media", DashCard.MEDIA.id)), listOf(0.62f, 0.38f)),
         DashNode.Split(SplitAxis.VERTICAL, listOf(DashNode.Leaf("cm-calendar", DashCard.CALENDAR.id, hideWhenEmpty = true), DashNode.Leaf("cm-phone", DashCard.PHONE.id)), listOf(0.5f, 0.5f)),
-    ), listOf(0.58f, 0.42f)), favorite = true),
+    ), listOf(0.58f, 0.42f))),
     NamedDashLayout(STARTER_MUSIC_FIRST, musicFirstName, DashNode.Split(SplitAxis.HORIZONTAL, listOf(
         DashNode.Leaf("uf-media", DashCard.MEDIA.id),
         DashNode.Split(SplitAxis.VERTICAL, listOf(DashNode.Leaf("uf-map", DashCard.MAP.id), DashNode.Leaf("uf-calendar", DashCard.CALENDAR.id, hideWhenEmpty = true)), listOf(0.55f, 0.45f)),
         DashNode.Leaf("uf-weather", DashCard.WEATHER.id),
-    ), listOf(0.42f, 0.34f, 0.24f)), favorite = true),
+    ), listOf(0.42f, 0.34f, 0.24f))),
 )

@@ -125,11 +125,17 @@ class SettingsBackupTest {
     @Test
     fun theRailAndScreenSettingsMove() {
         val all = mapOf<String, Any?>("rail_apps" to "phone\nmaps", "compact_rail" to true, "split_screen" to true, "calendar_agenda_count" to 3,
-            "car_key_map" to setOf("5=home"), "car_voice" to true, "voice_engine" to "com.google.android.tts",
+            "car_key_map" to setOf("5=home"), "car_key_hold_map" to setOf("23=layout_picker"), "car_voice" to true, "voice_engine" to "com.google.android.tts",
             "mute_phone_capturing" to false, "keep_notifications_capturing" to true)
         val restored = SettingsBackup.import(JSONObject(SettingsBackup.export(all).toString()))
         assertEquals(all, restored.values)
         assertTrue(restored.skipped.isEmpty())
+    }
+
+    @Test
+    fun theRailButtonsMove() {
+        val all = mapOf<String, Any?>("rail_buttons" to "apps,layouts")
+        assertEquals(all, SettingsBackup.import(JSONObject(SettingsBackup.export(all).toString())).values)
     }
 
     @Test

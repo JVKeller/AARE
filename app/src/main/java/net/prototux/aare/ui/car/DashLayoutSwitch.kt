@@ -73,9 +73,9 @@ import net.prototux.aare.ui.theme.OverMap
 
 /**
  * Switching the dashboard's layout without the editor, once a car has a saved layout: Home pressed on
- * the dashboard, a long press of the knob there, a long press on the rail's Apps/Home button or the
- * Dock's, or the rail's layout button (a setting, for touch screens). It offers Automatic and the
- * starred layouts (all saved ones while none is starred). Home from an app still goes straight to
+ * the dashboard, a long press on the rail's Apps/Home button or the Dock's, the rail's layout button
+ * ([RailEndButton.LAYOUTS]), or a car button with that action (`CarKeyAction.LAYOUT_PICKER`), such as
+ * the knob held. It offers the starred layouts (Automatic and all of them while none is). Home from an app still goes straight to
  * the dashboard. The wheel's "Next layout" key (`CarKeyAction.NEXT_LAYOUT`) switches straight on.
  *
  * - Preview on ([CarUiState.dashboardLayoutPreview], the default): a shelf of the layouts opens
@@ -106,13 +106,15 @@ internal fun CarUiState.activeDashLayoutId(): String? =
     if (!dashboardCustom) null else headUnitKey?.let { dashLayouts.forHeadUnit(it).activeLayoutId }
 
 /**
- * What the switch goes through, in order: Automatic (null), then the starred layouts. The layout
- * shown now stays in it even when it isn't starred, so switching starts from it.
+ * What the switch goes through, in order: the starred layouts, or Automatic (null) and all of them
+ * while none is starred. The one shown now stays in it, starred or not, so switching starts from it.
  */
 internal fun CarUiState.dashLayoutChoices(): List<String?> {
     val active = activeDashLayoutId()
-    val saved = pickableDashLayouts().map { it.id }
-    return listOf<String?>(null) + saved + listOfNotNull(active?.takeIf { it !in saved })
+    val saved = pickableDashLayouts()
+    val ids = saved.map { it.id }
+    return (if (active == null || saved.none { it.favorite }) listOf(null) else emptyList<String?>()) +
+        ids + listOfNotNull(active?.takeIf { it !in ids })
 }
 
 /** Whether there's a layout to switch to: a saved one, and a dashboard (not Classic's app grid, not while editing). */
@@ -145,9 +147,21 @@ internal fun CarUiState.homePressed(
 }
 
 /**
- * The layout switch (Home or a long knob press on the dashboard, a long press on Apps/Home, the
- * rail's layout button): with preview
- * on, opens the shelf, or with it open tries the next layout; with preview off, the next layout.
+ * "Home / Apps" (a wheel key): from elsewhere, the dashboard; on it, the app list. For cars whose
+ * layout switch has a button of its own. With the shelf open, it puts the layout back and closes it
+ * first; the layout editor and Classic, whose home is the app list, stay as they are.
+ */
+internal fun CarUiState.homeOrApps(actions: CarActions) {
+    when {
+        screen != CarScreen.Dashboard -> actions.goHome()
+        layoutPickerOpen -> layoutPickerOpen = false
+        !editingLayout && layout != CarLayout.CLASSIC -> actions.openLauncher()
+    }
+}
+
+/**
+ * The layout switch (Home on the dashboard, a long press on Apps/Home, the rail's layout button, a
+ * car button with that action): with preview on, opens the shelf, or with it open tries the next layout; with preview off, the next layout.
  * From elsewhere it first goes to the dashboard.
  */
 internal fun CarUiState.layoutSwitchPressed(actions: CarActions, now: Long = SystemClock.uptimeMillis()) {
@@ -191,13 +205,6 @@ internal fun CarUiState.stepDashLayout(actions: CarActions, by: Int, wrap: Boole
     if (next != activeDashLayoutId()) actions.switchDashLayout(next)
     layoutNameUntil = now + LAYOUT_NAME_MS
 }
-
-/**
- * Whether the rail shows its layout button: the setting, and a layout to switch to. On every
- * screen: from an app or the app list, it goes to the dashboard first ([layoutSwitchPressed]).
- */
-internal fun CarUiState.showsLayoutButton(): Boolean =
-    dashboardLayoutButton && canPickDashLayout()
 
 /**
  * Knob and D-pad handler for the layout shelf and name banner: turns and tilts step through
