@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Hjørneknapper</string>
     <string name="rail_buttons_hint">I førerens ende af baren (eller proceslinjen), den første i hjørnet. Apps/Hjem bliver altid. Layoutknappen vises, når du har gemt et dashboardlayout.</string>
     <string name="rail_button_layouts">Dashboardlayout</string>
+    <string name="dash_layout_preview_title">Vis layouts, når du skifter</string>
+    <string name="dash_layout_preview_subtitle">Dashboardet viser hvert layout undervejs: drej eller tryk på et for at prøve det, tryk ind eller tryk på det igen for at beholde det, Tilbage for at lade alt være som før. Fra: direkte til næste layout.</string>
+    <string name="dash_layout_starter_commute">Pendling</string>
+    <string name="dash_layout_starter_music">Musik først</string>
     <string name="setup_choice_wallpaper">Baggrund</string>
     <string name="setup_wallpaper_none">Ingen</string>
     <string name="setup_wallpaper_photo">Foto</string>

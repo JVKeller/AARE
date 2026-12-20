@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Кнопки в куті</string>
     <string name="rail_buttons_hint">На кінці панелі (або панелі завдань) з боку водія, перша — у куті. «Застосунки/Головний екран» залишається завжди. Кнопка макета з’являється, коли збережено макет панелі приладів.</string>
     <string name="rail_button_layouts">Макет панелі приладів</string>
+    <string name="dash_layout_preview_title">Попередній перегляд макетів під час перемикання</string>
+    <string name="dash_layout_preview_subtitle">Панель приладів показує кожен макет під час вибору: поверніть або торкніться, щоб спробувати, натисніть або торкніться ще раз, щоб залишити, «Назад» — щоб усе лишилося як було. Вимкнено: одразу наступний макет.</string>
+    <string name="dash_layout_starter_commute">Дорога на роботу</string>
+    <string name="dash_layout_starter_music">Спершу музика</string>
     <string name="setup_choice_wallpaper">Шпалери</string>
     <string name="setup_wallpaper_none">Немає</string>
     <string name="setup_wallpaper_photo">Фото</string>

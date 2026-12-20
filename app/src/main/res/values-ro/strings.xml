@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Butoanele din colț</string>
     <string name="rail_buttons_hint">La capătul barei (sau al barei de activități) dinspre șofer, primul în colț. Aplicații/Acasă rămâne mereu. Butonul de aspect apare după ce salvezi un aspect al tabloului de bord.</string>
     <string name="rail_button_layouts">Aspectul tabloului de bord</string>
+    <string name="dash_layout_preview_title">Previzualizează aspectele la schimbare</string>
+    <string name="dash_layout_preview_subtitle">Tabloul de bord arată fiecare aspect pe măsură ce alegi: rotește sau atinge pentru a încerca unul, apasă sau atinge-l din nou pentru a-l păstra, Înapoi pentru a lăsa totul cum era. Dezactivat: trece direct la aspectul următor.</string>
+    <string name="dash_layout_starter_commute">Naveta</string>
+    <string name="dash_layout_starter_music">Muzica întâi</string>
     <string name="setup_choice_wallpaper">Fundal</string>
     <string name="setup_wallpaper_none">Niciunul</string>
     <string name="setup_wallpaper_photo">Fotografie</string>

@@ -162,6 +162,10 @@
     <string name="rail_buttons_title">أزرار الزاوية</string>
     <string name="rail_buttons_hint">في طرف الشريط (أو شريط المهام) الأقرب إلى السائق، وأولها في الزاوية. يبقى زر التطبيقات/الرئيسية دائمًا. يظهر زر التخطيط بعد حفظ تخطيط للوحة المعلومات.</string>
     <string name="rail_button_layouts">تخطيط لوحة المعلومات</string>
+    <string name="dash_layout_preview_title">معاينة التخطيطات عند التبديل</string>
+    <string name="dash_layout_preview_subtitle">تعرض لوحة المعلومات كل تخطيط أثناء التنقل: أدِر المقبض أو المس لتجربة تخطيط، واضغط أو المسه مرة أخرى للاحتفاظ به، وزر الرجوع لإبقائها كما كانت. عند الإيقاف: ينتقل مباشرة إلى التخطيط التالي.</string>
+    <string name="dash_layout_starter_commute">التنقل اليومي</string>
+    <string name="dash_layout_starter_music">الموسيقى أولًا</string>
     <string name="setup_choice_wallpaper">الخلفية</string>
     <string name="setup_wallpaper_none">بلا</string>
     <string name="setup_wallpaper_photo">صورة</string>

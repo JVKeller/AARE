@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Boutons du coin</string>
     <string name="rail_buttons_hint">À l\'extrémité de la barre (ou de la barre des tâches) côté conducteur, le premier dans le coin. Applications/Accueil reste toujours. Le bouton de disposition apparaît dès que vous avez enregistré une disposition du tableau de bord.</string>
     <string name="rail_button_layouts">Disposition du tableau de bord</string>
+    <string name="dash_layout_preview_title">Aperçu des dispositions lors du changement</string>
+    <string name="dash_layout_preview_subtitle">Le tableau de bord montre chaque disposition au fur et à mesure : tournez ou touchez pour en essayer une, appuyez ou touchez-la de nouveau pour la garder, Retour pour tout laisser comme avant. Désactivé : passage direct à la disposition suivante.</string>
+    <string name="dash_layout_starter_commute">Trajet quotidien</string>
+    <string name="dash_layout_starter_music">Musique d\'abord</string>
     <string name="setup_choice_wallpaper">Fond d\'écran</string>
     <string name="setup_wallpaper_none">Aucun</string>
     <string name="setup_wallpaper_photo">Photo</string>

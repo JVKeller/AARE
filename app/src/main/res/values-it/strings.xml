@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Pulsanti nell\'angolo</string>
     <string name="rail_buttons_hint">All\'estremità della barra (o della barra delle applicazioni) verso il conducente, il primo nell\'angolo. App/Home resta sempre. Il pulsante del layout compare quando hai salvato un layout della dashboard.</string>
     <string name="rail_button_layouts">Layout della dashboard</string>
+    <string name="dash_layout_preview_title">Anteprima dei layout al cambio</string>
+    <string name="dash_layout_preview_subtitle">La dashboard mostra ogni layout mentre scegli: gira o tocca per provarne uno, premi o toccalo di nuovo per tenerlo, Indietro per lasciare tutto com\'era. Disattivato: passa direttamente al layout successivo.</string>
+    <string name="dash_layout_starter_commute">Tragitto quotidiano</string>
+    <string name="dash_layout_starter_music">Prima la musica</string>
     <string name="setup_choice_wallpaper">Sfondo</string>
     <string name="setup_wallpaper_none">Nessuno</string>
     <string name="setup_wallpaper_photo">Foto</string>

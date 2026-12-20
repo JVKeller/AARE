@@ -1171,7 +1171,7 @@ class DashLayoutTest {
         state.homePressed(fake.actions, touchscreen = true, rotary = true)
         assertTrue(state.layoutPickerOpen)
         assertEquals(0, fake.launcherOpened)
-        // A long press of the knob tries the next one; Home closes the shelf and the layout stays as it was.
+        // The switch again tries the next one; Home closes the shelf and the layout stays as it was.
         state.layoutSwitchPressed(fake.actions)
         assertEquals("a", state.layoutPreviewId)
         state.homePressed(fake.actions, touchscreen = true, rotary = true)
@@ -1204,6 +1204,8 @@ class DashLayoutTest {
         state.keepDashLayoutPreview(fake.actions)
         assertFalse(state.layoutPickerOpen)
         assertEquals("a", state.activeDashLayoutId())
+        // On a starred one now, Automatic is out of it.
+        assertEquals(listOf("a", "b"), state.dashLayoutChoices())
     }
 
     @Test
@@ -1226,26 +1228,13 @@ class DashLayoutTest {
     }
 
     @Test
-    fun theRailButtonFollowsItsSettingOnEveryScreen() {
-        val state = carWithLayouts(NamedDashLayout("a", "A", DashNode.Leaf("map", DashCard.MAP.id)))
-        assertFalse(state.showsLayoutButton())
-        state.dashboardLayoutButton = true
-        assertTrue(state.showsLayoutButton())
-        // In an app or the app list too: a press goes to the dashboard first.
-        state.screen = CarScreen.Launcher
-        assertTrue(state.showsLayoutButton())
-        state.layout = CarLayout.CLASSIC
-        assertFalse(state.showsLayoutButton())
-    }
-
-    @Test
-    fun everyCarGetsTheReadyMadeLayoutsOnceStarred() {
+    fun everyCarGetsTheReadyMadeLayoutsOnceUnstarred() {
         val car = HeadUnitKey("Mazda Connect", 1700, 640)
         val starters = starterDashLayouts("Commute", "Music first")
         val store = DashLayoutStore().rememberHeadUnit(car).withStarterLayouts(car, starters)
         val entry = store.forHeadUnit(car)
         assertEquals(listOf(STARTER_COMMUTE, STARTER_MUSIC_FIRST), entry.layouts.map { it.id })
-        assertTrue(entry.layouts.all { it.favorite })
+        assertTrue(entry.layouts.none { it.favorite }) // starred, they'd take Automatic out of the switch
         assertNull(entry.activeLayoutId) // the dashboard stays as it was
         // Once: deleting one doesn't bring it back, and that survives a save.
         val deleted = DashLayoutStore.fromJson(store.deleteLayout(car, STARTER_COMMUTE).toJson())

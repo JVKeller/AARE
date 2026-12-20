@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Tlačítka v rohu</string>
     <string name="rail_buttons_hint">Na konci lišty (nebo hlavního panelu) blíž k řidiči, první je v rohu. Aplikace/Domů zůstává vždy. Tlačítko rozložení se objeví, jakmile uložíte rozložení nástěnky.</string>
     <string name="rail_button_layouts">Rozložení nástěnky</string>
+    <string name="dash_layout_preview_title">Náhled rozložení při přepínání</string>
+    <string name="dash_layout_preview_subtitle">Nástěnka ukazuje každé rozložení, jak jimi procházíte: otočením nebo klepnutím ho vyzkoušíte, stisknutím nebo dalším klepnutím ho ponecháte, Zpět vrátí původní. Vypnuto: přepne se rovnou na další rozložení.</string>
+    <string name="dash_layout_starter_commute">Dojíždění</string>
+    <string name="dash_layout_starter_music">Hudba první</string>
     <string name="setup_choice_wallpaper">Tapeta</string>
     <string name="setup_wallpaper_none">Žádná</string>
     <string name="setup_wallpaper_photo">Fotka</string>

@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Кнопки в углу</string>
     <string name="rail_buttons_hint">На конце панели (или панели задач) со стороны водителя, первая — в углу. «Приложения/Главный экран» остаётся всегда. Кнопка макета появляется, когда сохранён макет панели приборов.</string>
     <string name="rail_button_layouts">Макет панели приборов</string>
+    <string name="dash_layout_preview_title">Предпросмотр макетов при переключении</string>
+    <string name="dash_layout_preview_subtitle">Панель приборов показывает каждый макет по мере выбора: поверните или коснитесь, чтобы попробовать, нажмите или коснитесь ещё раз, чтобы оставить, «Назад» — чтобы всё осталось как было. Выключено: сразу следующий макет.</string>
+    <string name="dash_layout_starter_commute">Поездка на работу</string>
+    <string name="dash_layout_starter_music">Сначала музыка</string>
     <string name="setup_choice_wallpaper">Обои</string>
     <string name="setup_wallpaper_none">Нет</string>
     <string name="setup_wallpaper_photo">Фото</string>

@@ -34,7 +34,7 @@ enum class RailEndButton(
     MIC("mic"),
     /** The app list, or home from anywhere else: always there, the only way home on a car with touch alone. */
     APPS("apps"),
-    /** The dashboard's layout picker, for cars with no button to open it. */
+    /** The dashboard's layout switch ([layoutSwitchPressed]), for cars with no button for it. */
     LAYOUTS("layouts");
 
     companion object {

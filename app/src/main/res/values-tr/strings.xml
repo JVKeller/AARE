@@ -384,6 +384,10 @@
     <string name="rail_buttons_title">Köşe düğmeleri</string>
     <string name="rail_buttons_hint">Kenar çubuğunun (veya görev çubuğunun) sürücü tarafındaki ucunda, ilki köşede. Uygulamalar/Ana ekran her zaman kalır. Düzen düğmesi, bir pano düzeni kaydettiğinizde görünür.</string>
     <string name="rail_button_layouts">Pano düzeni</string>
+    <string name="dash_layout_preview_title">Geçiş yaparken düzenleri önizle</string>
+    <string name="dash_layout_preview_subtitle">Siz seçerken pano her düzeni gösterir: denemek için çevirin veya dokunun, kalması için basın veya yeniden dokunun, olduğu gibi bırakmak için Geri\'ye basın. Kapalı: doğrudan sonraki düzene geçer.</string>
+    <string name="dash_layout_starter_commute">İşe gidiş geliş</string>
+    <string name="dash_layout_starter_music">Önce müzik</string>
     <string name="setup_choice_wallpaper">Duvar kağıdı</string>
     <string name="setup_wallpaper_none">Yok</string>
     <string name="setup_wallpaper_photo">Fotoğraf</string>

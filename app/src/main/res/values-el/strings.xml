@@ -384,6 +384,10 @@
     <string name="rail_buttons_title">Κουμπιά γωνίας</string>
     <string name="rail_buttons_hint">Στην άκρη της γραμμής (ή της γραμμής εργασιών) προς τον οδηγό, το πρώτο στη γωνία. Το κουμπί Εφαρμογές/Αρχική μένει πάντα. Το κουμπί διάταξης εμφανίζεται μόλις αποθηκεύσετε μια διάταξη του πίνακα ελέγχου.</string>
     <string name="rail_button_layouts">Διάταξη του πίνακα ελέγχου</string>
+    <string name="dash_layout_preview_title">Προεπισκόπηση διατάξεων κατά την αλλαγή</string>
+    <string name="dash_layout_preview_subtitle">Ο πίνακας ελέγχου δείχνει κάθε διάταξη καθώς προχωράτε: περιστρέψτε ή αγγίξτε για να δοκιμάσετε μία, πατήστε ή αγγίξτε την ξανά για να την κρατήσετε, Πίσω για να μείνει όπως ήταν. Ανενεργό: κατευθείαν στην επόμενη διάταξη.</string>
+    <string name="dash_layout_starter_commute">Καθημερινή διαδρομή</string>
+    <string name="dash_layout_starter_music">Πρώτα η μουσική</string>
     <string name="setup_choice_wallpaper">Ταπετσαρία</string>
     <string name="setup_wallpaper_none">Καμία</string>
     <string name="setup_wallpaper_photo">Φωτογραφία</string>

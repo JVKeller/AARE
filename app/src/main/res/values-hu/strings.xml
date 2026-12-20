@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Sarokgombok</string>
     <string name="rail_buttons_hint">A sáv (vagy a tálca) vezető felőli végén, az első a sarokban. Az Alkalmazások/Kezdőlap mindig megmarad. Az elrendezés gombja akkor jelenik meg, ha már mentettél műszerfal-elrendezést.</string>
     <string name="rail_button_layouts">Műszerfal-elrendezés</string>
+    <string name="dash_layout_preview_title">Elrendezések előnézete váltáskor</string>
+    <string name="dash_layout_preview_subtitle">A műszerfal menet közben mutatja az elrendezéseket: forgatással vagy koppintással kipróbálhatsz egyet, megnyomással vagy újabb koppintással megtarthatod, a Vissza mindent úgy hagy, ahogy volt. Kikapcsolva: egyből a következő elrendezésre vált.</string>
+    <string name="dash_layout_starter_commute">Ingázás</string>
+    <string name="dash_layout_starter_music">Zene elöl</string>
     <string name="setup_choice_wallpaper">Háttérkép</string>
     <string name="setup_wallpaper_none">Nincs</string>
     <string name="setup_wallpaper_photo">Fénykép</string>

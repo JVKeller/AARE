@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Botões do canto</string>
     <string name="rail_buttons_hint">Na ponta da barra (ou da barra de tarefas) do lado do condutor, o primeiro no canto. Aplicações/Início fica sempre. O botão do esquema aparece depois de guardar um esquema do painel.</string>
     <string name="rail_button_layouts">Esquema do painel</string>
+    <string name="dash_layout_preview_title">Pré-visualizar esquemas ao mudar</string>
+    <string name="dash_layout_preview_subtitle">O painel mostra cada esquema enquanto escolhe: rode ou toque para experimentar um, prima ou toque de novo para ficar com ele, Voltar para deixar como estava. Desligado: passa diretamente ao esquema seguinte.</string>
+    <string name="dash_layout_starter_commute">Trajeto diário</string>
+    <string name="dash_layout_starter_music">Música primeiro</string>
     <string name="setup_choice_wallpaper">Fundo de ecrã</string>
     <string name="setup_wallpaper_none">Nenhum</string>
     <string name="setup_wallpaper_photo">Fotografia</string>

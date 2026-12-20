@@ -73,9 +73,9 @@ import net.prototux.aare.ui.theme.OverMap
 
 /**
  * Switching the dashboard's layout without the editor, once a car has a saved layout: Home pressed on
- * the dashboard, a long press of the knob there, a long press on the rail's Apps/Home button or the
- * Dock's, or the rail's layout button (a setting, for touch screens). It offers Automatic and the
- * starred layouts (all saved ones while none is starred). Home from an app still goes straight to
+ * the dashboard, a long press on the rail's Apps/Home button or the Dock's, the rail's layout button
+ * ([RailEndButton.LAYOUTS]), or a car button with that action (`CarKeyAction.LAYOUT_PICKER`), such as
+ * the knob held. It offers the starred layouts (Automatic and all of them while none is). Home from an app still goes straight to
  * the dashboard. The wheel's "Next layout" key (`CarKeyAction.NEXT_LAYOUT`) switches straight on.
  *
  * - Preview on ([CarUiState.dashboardLayoutPreview], the default): a shelf of the layouts opens
@@ -160,9 +160,8 @@ internal fun CarUiState.homeOrApps(actions: CarActions) {
 }
 
 /**
- * The layout switch (Home or a long knob press on the dashboard, a long press on Apps/Home, the
- * rail's layout button): with preview
- * on, opens the shelf, or with it open tries the next layout; with preview off, the next layout.
+ * The layout switch (Home on the dashboard, a long press on Apps/Home, the rail's layout button, a
+ * car button with that action): with preview on, opens the shelf, or with it open tries the next layout; with preview off, the next layout.
  * From elsewhere it first goes to the dashboard.
  */
 internal fun CarUiState.layoutSwitchPressed(actions: CarActions, now: Long = SystemClock.uptimeMillis()) {
@@ -206,13 +205,6 @@ internal fun CarUiState.stepDashLayout(actions: CarActions, by: Int, wrap: Boole
     if (next != activeDashLayoutId()) actions.switchDashLayout(next)
     layoutNameUntil = now + LAYOUT_NAME_MS
 }
-
-/**
- * Whether the rail shows its layout button: the setting, and a layout to switch to. On every
- * screen: from an app or the app list, it goes to the dashboard first ([layoutSwitchPressed]).
- */
-internal fun CarUiState.showsLayoutButton(): Boolean =
-    dashboardLayoutButton && canPickDashLayout()
 
 /**
  * Knob and D-pad handler for the layout shelf and name banner: turns and tilts step through

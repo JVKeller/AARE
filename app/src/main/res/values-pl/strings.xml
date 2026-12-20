@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Przyciski w rogu</string>
     <string name="rail_buttons_hint">Na końcu listwy (lub paska zadań) od strony kierowcy, pierwszy w rogu. Aplikacje/Ekran główny zostaje zawsze. Przycisk układu pojawia się po zapisaniu układu panelu.</string>
     <string name="rail_button_layouts">Układ panelu</string>
+    <string name="dash_layout_preview_title">Podgląd układów przy przełączaniu</string>
+    <string name="dash_layout_preview_subtitle">Panel pokazuje każdy układ podczas wybierania: obróć lub dotknij, aby go wypróbować, naciśnij lub dotknij ponownie, aby go zachować, Wstecz, aby zostawić jak było. Wyłączone: od razu następny układ.</string>
+    <string name="dash_layout_starter_commute">Dojazdy</string>
+    <string name="dash_layout_starter_music">Najpierw muzyka</string>
     <string name="setup_choice_wallpaper">Tapeta</string>
     <string name="setup_wallpaper_none">Brak</string>
     <string name="setup_wallpaper_photo">Zdjęcie</string>

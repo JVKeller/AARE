@@ -383,6 +383,10 @@
     <string name="rail_buttons_title">隅のボタン</string>
     <string name="rail_buttons_hint">レール（またはタスクバー）の運転席側の端に並び、最初のボタンが隅に来ます。アプリ/ホームは常に表示されます。レイアウトのボタンは、ダッシュボードのレイアウトを保存すると表示されます。</string>
     <string name="rail_button_layouts">ダッシュボードのレイアウト</string>
+    <string name="dash_layout_preview_title">切り替え時にレイアウトをプレビュー</string>
+    <string name="dash_layout_preview_subtitle">選んでいる間、ダッシュボードに各レイアウトが表示されます。回すかタップで試し、押すかもう一度タップで決定、戻るで元のままにします。オフの場合は、すぐに次のレイアウトに切り替わります。</string>
+    <string name="dash_layout_starter_commute">通勤</string>
+    <string name="dash_layout_starter_music">音楽優先</string>
     <string name="setup_choice_wallpaper">壁紙</string>
     <string name="setup_wallpaper_none">なし</string>
     <string name="setup_wallpaper_photo">写真</string>

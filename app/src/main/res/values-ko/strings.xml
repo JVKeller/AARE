@@ -384,6 +384,10 @@
     <string name="rail_buttons_title">모서리 버튼</string>
     <string name="rail_buttons_hint">레일(또는 작업 표시줄)의 운전석 쪽 끝에 있으며, 첫 번째 버튼이 모서리에 놓여요. 앱/홈은 항상 표시돼요. 레이아웃 버튼은 대시보드 레이아웃을 저장하면 나타나요.</string>
     <string name="rail_button_layouts">대시보드 레이아웃</string>
+    <string name="dash_layout_preview_title">전환할 때 레이아웃 미리보기</string>
+    <string name="dash_layout_preview_subtitle">고르는 동안 대시보드가 각 레이아웃을 보여줘요. 돌리거나 탭하면 미리 보고, 누르거나 다시 탭하면 적용되고, 뒤로를 누르면 원래대로 유지돼요. 끄면 바로 다음 레이아웃으로 전환돼요.</string>
+    <string name="dash_layout_starter_commute">출퇴근</string>
+    <string name="dash_layout_starter_music">음악 먼저</string>
     <string name="setup_choice_wallpaper">배경화면</string>
     <string name="setup_wallpaper_none">없음</string>
     <string name="setup_wallpaper_photo">사진</string>

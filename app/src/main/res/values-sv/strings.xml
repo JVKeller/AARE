@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Hörnknappar</string>
     <string name="rail_buttons_hint">I förarens ände av fältet (eller aktivitetsfältet), den första i hörnet. Appar/Hem finns alltid kvar. Layoutknappen visas när du har sparat en layout för instrumentpanelen.</string>
     <string name="rail_button_layouts">Instrumentpanelens layout</string>
+    <string name="dash_layout_preview_title">Förhandsvisa layouter vid byte</string>
+    <string name="dash_layout_preview_subtitle">Instrumentpanelen visar varje layout medan du väljer: vrid eller tryck för att prova en, tryck in eller tryck på den igen för att behålla den, Bakåt för att låta allt vara som förut. Av: direkt till nästa layout.</string>
+    <string name="dash_layout_starter_commute">Pendling</string>
+    <string name="dash_layout_starter_music">Musik först</string>
     <string name="setup_choice_wallpaper">Bakgrund</string>
     <string name="setup_wallpaper_none">Ingen</string>
     <string name="setup_wallpaper_photo">Foto</string>

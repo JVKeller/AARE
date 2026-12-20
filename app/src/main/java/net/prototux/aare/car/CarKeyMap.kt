@@ -23,7 +23,7 @@ enum class CarKeyAction(val id: String, @StringRes val labelRes: Int) {
     OPEN_PHONE("open_phone", R.string.setup_car_action_open_phone),
     /** The dashboard's next saved layout (Automatic among them), see the dashboard's layout switch. */
     NEXT_LAYOUT("next_layout", R.string.setup_car_action_next_layout),
-    /** The dashboard with its layout picker open; again, the picker closes. */
+    /** The dashboard's layout switch: its shelf, to try them there; or the next one, with the preview off. */
     LAYOUT_PICKER("layout_picker", R.string.setup_car_action_layout_picker),
     /** The car's own screen, as HOME held does by default. */
     EXIT_TO_CAR("exit_to_car", R.string.dash_menu_exit_to_car),

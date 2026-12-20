@@ -176,14 +176,22 @@ screen: several layouts per car, to switch between.
 - A saved layout that no longer fits (a card below `DISPLAY_MIN_SIZES`, the screen got smaller)
   falls back to the automatic one rather than drawing cards too small to use. A malformed setting
   never throws: it reads as no layout.
-- Switching: once a car has a saved layout, Home pressed on the dashboard (the car's key, or a long
-  press on the rail's Apps/Home button or the Dock's) opens a picker: the layouts starred in
-  the editor, or Automatic and every saved one while none is starred (the one shown now is always in
-  it; the phone's *Automatic / Custom* goes back to Automatic from anywhere). No rail button: the rail stays
-  as it is, and Home from an app still goes straight to the dashboard, so driving gains no step. A
-  wheel key can be set to *Next dashboard layout*, cycling the same choices. The Classic look has
-  no dashboard, so neither there. With the picker on another button (a press or a hold), Home can be
-  set to *Home / Apps*, which goes between the dashboard and the app list.
+- **Switching layouts without the editor.** Once a car has a saved layout, Home pressed on the
+  dashboard (the car's key, or a long press on the rail's Apps/Home button or the Dock's) is the
+  layout switch. It offers the layouts starred in the editor, or Automatic and every saved one while
+  none is starred (the one shown now is always in it; the phone's *Automatic / Custom* goes back to
+  Automatic from anywhere). With the preview on (`Settings.dashboardLayoutPreview`, the default) a
+  shelf of them opens beside the dashboard, laid out smaller, and each one is tried on the dashboard
+  itself; a press keeps it, Back leaves it as it was. Laid out, not scaled, as the map is the
+  navigation app's own surface. With it off, it goes straight to the next one and names it.
+- The switch can also be a button at the rail's end (`RailEndButton.LAYOUTS`, for touch screens) or
+  any car button, pressed or held, with *Choose the dashboard layout*: the knob held is one the user
+  sets, so nothing about the knob changes on its own. Home from an app still goes straight to the
+  dashboard, so driving gains no step. A wheel key can be set to *Next dashboard layout*, cycling the
+  same choices. The Classic look has no dashboard, so neither there. With the switch on another
+  button, Home can be set to *Home / Apps*, which goes between the dashboard and the app list.
+- A car with no layouts starts with two ready-made ones, added once and not starred: starred, they
+  would take Automatic out of the switch for someone who never chose that.
 - On a saved layout a card can be any size, so its text shrinks to fit (`LocalDashFit`); on the
   automatic layout the cards keep their fixed sizes. Buttons never shrink below the touch target:
   a media card too narrow for previous, play/pause and next shows play/pause alone.

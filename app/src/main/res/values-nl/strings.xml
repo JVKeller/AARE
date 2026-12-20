@@ -164,6 +164,10 @@
     <string name="rail_buttons_title">Hoekknoppen</string>
     <string name="rail_buttons_hint">Aan de bestuurderskant van de balk (of de taakbalk), de eerste in de hoek. Apps/Start blijft altijd staan. De indelingsknop verschijnt zodra je een dashboardindeling hebt opgeslagen.</string>
     <string name="rail_button_layouts">Dashboardindeling</string>
+    <string name="dash_layout_preview_title">Indelingen tonen bij het wisselen</string>
+    <string name="dash_layout_preview_subtitle">Het dashboard toont elke indeling terwijl je kiest: draai of tik om er een te proberen, druk of tik er nog eens op om hem te houden, Terug om alles te laten zoals het was. Uit: meteen naar de volgende indeling.</string>
+    <string name="dash_layout_starter_commute">Woon-werk</string>
+    <string name="dash_layout_starter_music">Muziek eerst</string>
     <string name="setup_choice_wallpaper">Achtergrond</string>
     <string name="setup_wallpaper_none">Geen</string>
     <string name="setup_wallpaper_photo">Foto</string>

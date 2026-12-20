@@ -384,6 +384,10 @@
     <string name="rail_buttons_title">角落按鈕</string>
     <string name="rail_buttons_hint">位於側欄（或工作列）靠近駕駛的一端，第一個在角落。「軟體／首頁」一律保留。儲存儀表板版面後會顯示版面按鈕。</string>
     <string name="rail_button_layouts">儀表板版面</string>
+    <string name="dash_layout_preview_title">切換時預覽版面</string>
+    <string name="dash_layout_preview_subtitle">選擇時，儀表板會直接顯示各個版面：旋轉或點一下即可試用，按下或再點一下即可保留，返回則維持原樣。關閉後：直接切換到下一個版面。</string>
+    <string name="dash_layout_starter_commute">通勤</string>
+    <string name="dash_layout_starter_music">音樂優先</string>
     <string name="setup_choice_wallpaper">桌布</string>
     <string name="setup_wallpaper_none">無</string>
     <string name="setup_wallpaper_photo">相片</string>
