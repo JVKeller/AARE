@@ -106,13 +106,15 @@ internal fun CarUiState.activeDashLayoutId(): String? =
     if (!dashboardCustom) null else headUnitKey?.let { dashLayouts.forHeadUnit(it).activeLayoutId }
 
 /**
- * What the switch goes through, in order: Automatic (null), then the starred layouts. The layout
- * shown now stays in it even when it isn't starred, so switching starts from it.
+ * What the switch goes through, in order: the starred layouts, or Automatic (null) and all of them
+ * while none is starred. The one shown now stays in it, starred or not, so switching starts from it.
  */
 internal fun CarUiState.dashLayoutChoices(): List<String?> {
     val active = activeDashLayoutId()
-    val saved = pickableDashLayouts().map { it.id }
-    return listOf<String?>(null) + saved + listOfNotNull(active?.takeIf { it !in saved })
+    val saved = pickableDashLayouts()
+    val ids = saved.map { it.id }
+    return (if (active == null || saved.none { it.favorite }) listOf(null) else emptyList<String?>()) +
+        ids + listOfNotNull(active?.takeIf { it !in ids })
 }
 
 /** Whether there's a layout to switch to: a saved one, and a dashboard (not Classic's app grid, not while editing). */
@@ -141,6 +143,19 @@ internal fun CarUiState.homePressed(
         }
         canPickDashLayout() -> layoutSwitchPressed(actions)
         else -> actions.goHome()
+    }
+}
+
+/**
+ * "Home / Apps" (a wheel key): from elsewhere, the dashboard; on it, the app list. For cars whose
+ * layout switch has a button of its own. With the shelf open, it puts the layout back and closes it
+ * first; the layout editor and Classic, whose home is the app list, stay as they are.
+ */
+internal fun CarUiState.homeOrApps(actions: CarActions) {
+    when {
+        screen != CarScreen.Dashboard -> actions.goHome()
+        layoutPickerOpen -> layoutPickerOpen = false
+        !editingLayout && layout != CarLayout.CLASSIC -> actions.openLauncher()
     }
 }
 
