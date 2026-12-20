@@ -46,8 +46,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Mic
@@ -341,7 +341,8 @@ internal fun Modifier.onTouched(onTouch: () -> Unit): Modifier = pointerInput(Un
 
 /**
  * The rail, laid out like Android Auto's taskbar: the voice button at the driver's end with the
- * menu button (the app grid on the home screen, home anywhere else) next to it, the apps in the
+ * menu button (the app grid on the home screen, home anywhere else) next to it, or the buttons
+ * chosen for that end ([RailEndButton]), the apps in the
  * middle (navigation, media, phone, settings), the clock and the phone's status at the far end.
  */
 @Composable
@@ -357,18 +358,6 @@ private fun Rail(state: CarUiState, actions: CarActions, horizontal: Boolean, ar
 
 /** What a side rail has room for besides the clock, bell, menu and mic, from [sideRailFit]. */
 internal data class SideRailFit(val recentSlots: Int, val status: Boolean, val settings: Boolean, val phone: Boolean = true)
-
-/**
- * The side rail's height (inside its padding) that leaves room for the layout button: clock and
- * bell 72, navigation and media 160, menu, layout button and mic 244.
- */
-internal val LAYOUT_BUTTON_MIN_RAIL = 476.dp
-
-/**
- * The bottom bar's width that leaves room for the layout button: its padding 32, microphone, menu
- * and layout button 244, the status about 180, navigation and media 160, and their gaps.
- */
-internal val LAYOUT_BUTTON_MIN_BAR = 720.dp
 
 /**
  * Fits the side rail to its [height] inside the padding. Everything takes about 614 dp (clock and
@@ -441,13 +430,15 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
         if (state.screen == CarScreen.Dashboard) RailButton(Icons.Rounded.Apps, stringResource(R.string.dash_menu_apps), false, touch, iconSize, onLongClick = pick) { actions.openLauncher() }
         else RailButton(Icons.Rounded.Home, stringResource(R.string.dash_menu_home), false, touch, iconSize, onLongClick = pick) { actions.goHome() }
     }
-    // A setting for touch screens: the layout switch above the microphone (see DashLayoutSwitch).
-    val layouts: @Composable () -> Unit = {
-        if (state.showsLayoutButton()) RailButton(Icons.Rounded.Dashboard, stringResource(R.string.dash_layout_switch), state.layoutPickerOpen, touch, iconSize) {
-            state.layoutSwitchPressed(actions)
-        }
-    }
     val mic: @Composable () -> Unit = { MicButton(state.listening, touch, iconSize, stop = state.voiceButtonIsStop) { actions.assistant() } }
+    val layouts: @Composable () -> Unit = {
+        RailButton(Icons.Rounded.Dashboard, stringResource(R.string.rail_button_layouts), state.layoutPickerOpen, touch, iconSize) { state.layoutSwitchPressed(actions) }
+    }
+    // The driver's end, the corner first.
+    val ends = state.railButtons.forDisplay(canPickLayout = state.canPickDashLayout(), stopNeeded = state.voiceButtonIsStop)
+    val endButton: @Composable (RailEndButton) -> Unit = {
+        when (it) { RailEndButton.MIC -> mic(); RailEndButton.APPS -> menu(); RailEndButton.LAYOUTS -> layouts() }
+    }
     val bell = { state.apps.firstOrNull { it.kind == CarAppKind.NOTIFICATIONS }?.let(actions::openApp) }
     val container = MaterialTheme.colorScheme.surfaceContainerLowest
     // One poll of the phone's status for the whole rail: its battery widget and network icons share it.
@@ -461,10 +452,8 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             Modifier.fillMaxWidth().height(railSize).background(container).padding(horizontal = outerPadding).rotaryArea(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The layout button only where navigation and media keep their room (a long press on Apps switches too).
-            val barLayouts: @Composable () -> Unit = { if (area.width >= LAYOUT_BUTTON_MIN_BAR) layouts() }
             val driverEnd: @Composable () -> Unit = { Row(horizontalArrangement = Arrangement.spacedBy(appSpacing), verticalAlignment = Alignment.CenterVertically) {
-                if (state.driverOnRight) { menu(); barLayouts(); mic() } else { mic(); barLayouts(); menu() }
+                (if (state.driverOnRight) ends.asReversed() else ends).forEach { endButton(it) }
             } }
             // On a tight bar the weather gives up its spot first; the clock and battery stay.
             val widgets = if (tightBar) railWidgets - RailWidget.WEATHER else railWidgets
@@ -482,11 +471,8 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             if (state.driverOnRight) driverEnd() else status()
         }
     } else {
-        // The layout button (a touch-screen setting) takes a button's height from the apps; on a
-        // short rail it stays off, as a long press on Home switches layouts too: the apps must not scroll.
-        val inner = area.height - 32.dp
-        val withLayouts = state.showsLayoutButton() && inner >= LAYOUT_BUTTON_MIN_RAIL
-        val fit = sideRailFit(if (withLayouts) inner - (touch + 8.dp) else inner)
+        // Made for two buttons at the end: each one more takes its room from the rest, one fewer leaves it.
+        val fit = sideRailFit(area.height - 32.dp - (touch + 8.dp) * (ends.size - 2))
         Column(
             Modifier.fillMaxHeight().width(railSize).background(container).padding(vertical = outerPadding).rotaryArea(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -500,7 +486,7 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             }
             NotificationBell(state) { bell() }
             // The apps are the only weighted child, so they are measured last and are the part that
-            // gives up space: menu and mic (the only way home on touch-only units) keep their size.
+            // gives up space: the end's buttons (Apps, the only way home on touch-only units) keep their size.
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Column(
                     Modifier.verticalScroll(rememberScrollState()),
@@ -508,10 +494,10 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) { apps(fit.recentSlots, fit.settings, fit.phone) }
             }
-            menu()
-            Spacer(Modifier.height(8.dp))
-            if (withLayouts) { layouts(); Spacer(Modifier.height(8.dp)) }
-            mic()
+            ends.asReversed().forEachIndexed { i, button ->
+                if (i > 0) Spacer(Modifier.height(8.dp))
+                endButton(button)
+            }
         }
     }
 }
@@ -652,7 +638,7 @@ internal fun Dashboard(
         val h = maxHeight.value - 2 * pad
         val key = state.headUnitKey
         // The phone's layout editor draws at this size: the screen minus the rail and margins.
-        // Every car also starts with the ready-made layouts (Commute, Music first), starred, once.
+        // Every car also starts with the ready-made layouts (Commute, Music first), once.
         val commute = stringResource(R.string.dash_layout_starter_commute)
         val musicFirst = stringResource(R.string.dash_layout_starter_music)
         if (key != null) LaunchedEffect(key, w.roundToInt(), h.roundToInt()) {
